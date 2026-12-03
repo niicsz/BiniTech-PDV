@@ -245,6 +245,14 @@ public class PixUseCaseImpl implements PixUseCasePort {
     if (charge == null || !charge.isPending()) {
       return;
     }
+    if (notification.dataId() == null) {
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "Notificação Pix sem data.id ignorada: cobrança={}",
+            LogSanitizer.maskId(charge.getId()));
+      }
+      return;
+    }
     PixSettings settings = settingsOf(charge.getTenantId());
     String secret = settings.webhookSecret();
     if (secret != null
@@ -259,11 +267,10 @@ public class PixUseCaseImpl implements PixUseCasePort {
       return;
     }
     boolean unsigned = secret == null || secret.isBlank();
-    if (unsigned && (notification.dataId() == null || recentlyChecked(charge))) {
+    if (unsigned && recentlyChecked(charge)) {
       return;
     }
-    if (notification.dataId() != null
-        && !notification.dataId().equals(charge.getProviderPaymentId())) {
+    if (!notification.dataId().equals(charge.getProviderPaymentId())) {
       return;
     }
     refresh(charge, settings);

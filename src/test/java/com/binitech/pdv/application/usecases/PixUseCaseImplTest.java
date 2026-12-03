@@ -344,6 +344,17 @@ class PixUseCaseImplTest {
   }
 
   @Test
+  @DisplayName("Aviso IPN sem data.id é ignorado sem conferir assinatura")
+  void ignoresIpnWithoutDataId() {
+    when(charges.findById("c1")).thenReturn(Optional.of(pending()));
+
+    useCase.handleNotification(new Notification("c1", null, "req", "ts=1,v1=00"));
+
+    verify(gateway, never()).isValidSignature(anyString(), any(), any(), any());
+    verify(gateway, never()).fetchState(anyString(), anyString());
+  }
+
+  @Test
   @DisplayName("Notificação de outro pagamento não mexe na cobrança")
   void ignoresOtherPayment() {
     when(charges.findById("c1")).thenReturn(Optional.of(pending()));
