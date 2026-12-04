@@ -6,12 +6,17 @@ import com.binitech.pdv.adapters.inbound.web.generated.model.ErrorDTO;
 import com.binitech.pdv.domain.exception.AuthenticationUnavailableException;
 import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 class GlobalExceptionHandlerTest {
 
@@ -33,6 +38,32 @@ class GlobalExceptionHandlerTest {
     assertEquals("NOT_FOUND", response.getBody().getCode());
     assertNotNull(response.getBody().getMessage());
     assertNotNull(response.getBody().getTimestamp());
+  }
+
+  @Test
+  @DisplayName("Rota inexistente deve retornar 404 sem expor o caminho")
+  void handleNoResource_shouldReturn404() {
+    NoResourceFoundException ex =
+        new NoResourceFoundException(HttpMethod.GET, "/nao-existe", "nao-existe");
+
+    ResponseEntity<ErrorDTO> response = handler.handleNoResource(ex);
+
+    assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    assertEquals("NOT_FOUND", response.getBody().getCode());
+    assertFalse(response.getBody().getMessage().contains("nao-existe"));
+  }
+
+  @Test
+  @DisplayName("Método não suportado deve retornar 405 com o cabeçalho Allow")
+  void handleMethodNotSupported_shouldReturn405() {
+    HttpRequestMethodNotSupportedException ex =
+        new HttpRequestMethodNotSupportedException("DELETE", List.of("GET", "POST"));
+
+    ResponseEntity<ErrorDTO> response = handler.handleMethodNotSupported(ex);
+
+    assertEquals(HttpStatus.METHOD_NOT_ALLOWED, response.getStatusCode());
+    assertEquals("METHOD_NOT_ALLOWED", response.getBody().getCode());
+    assertEquals(Set.of(HttpMethod.GET, HttpMethod.POST), response.getHeaders().getAllow());
   }
 
   @Test
