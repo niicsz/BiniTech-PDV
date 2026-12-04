@@ -38,9 +38,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ok=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
-          if [ "${ok:-0}" -eq 0 ]; then
-            echo "::error::O CI do commit $GITHUB_SHA não passou; rode o CI antes de publicar."
+          estado=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --branch main --event push --commit "$GITHUB_SHA" --limit 1 --json conclusion --jq '.[0].conclusion // ""')
+          if [ "$estado" != "success" ]; then
+            echo "::error::O CI do push na main para $GITHUB_SHA não passou (estado: ${estado:-sem execução}); rode o CI antes de publicar."
             exit 1
           fi
 
