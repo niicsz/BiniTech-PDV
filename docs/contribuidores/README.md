@@ -125,7 +125,7 @@ PDV, Product-Import, Fiscal, Alerts e Verify são **API-first**:
 2. No build, o `openapi-generator` (7.27.0) gera as interfaces `*Api` e os DTOs.
 3. O controller implementa a interface gerada.
 
-Para criar ou mudar um endpoint, comece pelo `swagger.yaml`; não edite código gerado. Com o serviço no ar, a documentação interativa fica em `/swagger-ui.html` e o contrato em `/api-docs`. O Auth é a exceção: os controllers dele são escritos à mão e a API está descrita no README.
+Para criar ou mudar um endpoint, comece pelo `swagger.yaml`; não edite código gerado. Com o serviço no ar e `SPRINGDOC_ENABLED=true` (desligado por padrão e em produção), a documentação interativa fica em `/swagger-ui.html` e o contrato em `/api-docs`. O Auth é a exceção: os controllers dele são escritos à mão e a API está descrita no README.
 
 ### Padrões de código
 
