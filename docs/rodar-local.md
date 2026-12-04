@@ -21,7 +21,7 @@ Não use `$` nos valores: o Docker Compose interpreta `$texto` como variável e 
 | Serviço | Endereço |
 | --- | --- |
 | PDV (API) | http://localhost:8080 |
-| Swagger | http://localhost:8080/swagger-ui.html |
+| Swagger | http://localhost:8080/swagger-ui.html (com `SPRINGDOC_ENABLED=true` no `.env.local`) |
 | Auth | http://localhost:8081 |
 | Painel do RabbitMQ | http://localhost:15672 |
 | MongoDB do PDV | `localhost:27017` |
