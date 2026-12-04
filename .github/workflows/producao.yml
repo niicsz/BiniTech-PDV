@@ -38,7 +38,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          estado=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --branch main --event push --commit "$GITHUB_SHA" --limit 1 --json conclusion --jq '.[0].conclusion // ""')
+          estado=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" --limit 1 --json headSha,headBranch,event,status,conclusion --jq ".[0] | select(.headSha == \"$GITHUB_SHA\" and .headBranch == \"main\" and .event == \"push\" and .status == \"completed\") | .conclusion")
           if [ "$estado" != "success" ]; then
             echo "::error::O CI do push na main para $GITHUB_SHA não passou (estado: ${estado:-sem execução}); rode o CI antes de publicar."
             exit 1
