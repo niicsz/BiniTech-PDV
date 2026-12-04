@@ -452,6 +452,8 @@ A API é documentada via **OpenAPI 3.0** (gerado a partir de `swagger.yaml`) e a
 - 📄 **Swagger UI:** http://localhost:8080/swagger-ui.html
 - 📋 **API Docs (JSON):** http://localhost:8080/api-docs
 
+Os dois ficam desligados por padrão, inclusive em produção. Para ligar, suba o serviço com `SPRINGDOC_ENABLED=true`; o `docker-compose.local.yml` já faz isso.
+
 ### Auth
 
 | Método | Endpoint | Descrição | Acesso |
