@@ -134,7 +134,7 @@ public class ResendEmailServiceAdapter {
             <p style="font-size:16px;">Olá, <strong>%s</strong>!</p>
             %s
             <table cellpadding="0" cellspacing="0" border="0" align="center" style="margin:24px 0;"><tr><td style="border-radius:10px;background:#d4391a;"><a href="%s" target="_blank" style="display:inline-block;padding:14px 32px;color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;">%s</a></td></tr></table>
-            <p style="font-size:13px;color:#94a3b8;line-height:1.6;">%s Fale com a gente no <a href="https://wa.me/5511958710404" style="color:#d4391a;">WhatsApp (11) 95871-0404</a>.</p>
+            <p style="font-size:13px;color:#94a3b8;line-height:1.6;">%s Fale com a gente no <a href="https://wa.me/5511921829979" style="color:#d4391a;">WhatsApp (11) 92182-9979</a>.</p>
             """
             .formatted(
                 escape(event.tenantName()),
