@@ -62,6 +62,8 @@ public interface WebMapper {
 
   List<SaleDTO> toSaleDtoList(List<Sale> sales);
 
+  List<ProductSalesSummaryDTO> toProductSalesSummaryDtoList(List<ProductSalesSummary> summaries);
+
   SaleReturnDTO toDto(SaleReturn saleReturn);
 
   default SaleReturnRequest toDomain(CreateSaleReturnDTO dto) {

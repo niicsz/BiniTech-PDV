@@ -1,5 +1,6 @@
 package com.binitech.pdv.application.ports.inbound;
 
+import com.binitech.pdv.domain.ProductSalesSummary;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleReturnRequest;
 import com.binitech.pdv.utils.enums.Role;
@@ -17,6 +18,9 @@ public interface SaleUseCasePort {
   List<Sale> listSalesByDay(LocalDate date, String tenantId);
 
   List<Sale> listSalesByPeriod(LocalDate startDate, LocalDate endDate, String tenantId);
+
+  List<ProductSalesSummary> summarizeProductSales(
+      LocalDate startDate, LocalDate endDate, String tenantId);
 
   List<Sale> listAll(String tenantId);
 

@@ -3,9 +3,11 @@ package com.binitech.pdv.adapters.inbound.web;
 import com.binitech.pdv.adapters.inbound.web.generated.api.SalesApi;
 import com.binitech.pdv.adapters.inbound.web.generated.model.CreateSaleDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.CreateSaleReturnDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.ProductSalesSummaryDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.SaleDTO;
 import com.binitech.pdv.adapters.inbound.web.mapper.WebMapper;
 import com.binitech.pdv.application.ports.inbound.SaleUseCasePort;
+import com.binitech.pdv.domain.ProductSalesSummary;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.utils.LogSanitizer;
 import java.time.LocalDate;
@@ -65,6 +67,16 @@ public class SaleController implements SalesApi {
 
     log.debug("Retornando {} venda(s)", sales.size());
     return ResponseEntity.ok(webMapper.toSaleDtoList(sales));
+  }
+
+  @Override
+  public ResponseEntity<List<ProductSalesSummaryDTO>> listProductSalesSummary(
+      LocalDate startDate, LocalDate endDate) {
+    log.debug("Resumindo saída por produto: startDate={} endDate={}", startDate, endDate);
+    List<ProductSalesSummary> summary =
+        saleUseCase.summarizeProductSales(startDate, endDate, userProvider.getTenantId());
+    log.debug("Retornando {} produto(s) no resumo", summary.size());
+    return ResponseEntity.ok(webMapper.toProductSalesSummaryDtoList(summary));
   }
 
   @Override

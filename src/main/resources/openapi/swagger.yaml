@@ -665,6 +665,42 @@ paths:
                 items:
                   $ref: '#/components/schemas/SaleDTO'
 
+  /api/sales/products-summary:
+    get:
+      tags: [Sales]
+      summary: Saída por produto no período (quantidade, valor e preço médio, líquidos de devolução)
+      operationId: listProductSalesSummary
+      parameters:
+        - name: startDate
+          in: query
+          required: true
+          description: Data inicial do período (formato yyyy-MM-dd)
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          required: true
+          description: Data final do período (formato yyyy-MM-dd), no máximo 31 dias depois da inicial contando as duas
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Uma linha por produto, do maior valor para o menor
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductSalesSummaryDTO'
+        '400':
+          description: Período inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/cash-sessions:
     get:
       tags: [CashSessions]
@@ -2171,6 +2207,22 @@ components:
         method:
           $ref: '#/components/schemas/PaymentMethodEnum'
         amount:
+          type: number
+          format: double
+
+    ProductSalesSummaryDTO:
+      type: object
+      properties:
+        productId:
+          type: string
+        productDescription:
+          type: string
+        quantity:
+          type: integer
+        totalAmount:
+          type: number
+          format: double
+        averagePrice:
           type: number
           format: double
 
