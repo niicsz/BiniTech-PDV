@@ -173,6 +173,17 @@ class ProductSalesSummaryTest {
   }
 
   @Test
+  @DisplayName("Venda antiga gravada sem o campo de devoluções entra normalmente")
+  void legacySaleWithoutReturnsField() {
+    Sale legacy = sale(item("p01", "Coca-Cola 2L", 2, 12.50));
+    legacy.setReturns(null);
+
+    List<ProductSalesSummary> result = summarize(legacy);
+
+    assertEquals(List.of(new ProductSalesSummary("p01", "Coca-Cola 2L", 2, 25.00, 12.50)), result);
+  }
+
+  @Test
   @DisplayName("Período sem vendas devolve lista vazia")
   void emptyPeriodReturnsEmptyList() {
     assertTrue(summarize().isEmpty());
