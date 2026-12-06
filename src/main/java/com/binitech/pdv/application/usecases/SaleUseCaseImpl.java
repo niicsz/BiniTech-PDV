@@ -8,6 +8,8 @@ import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.domain.CashSession;
 import com.binitech.pdv.domain.PreSale;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.ProductSalesReport;
+import com.binitech.pdv.domain.ProductSalesSummary;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.SaleReturn;
@@ -23,6 +25,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,6 +43,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
   private static final int DEFAULT_PAGE = 0;
   private static final int DEFAULT_PAGE_SIZE = 100;
   private static final int MAX_PAGE_SIZE = 200;
+  private static final int MAX_SUMMARY_DAYS = 31;
 
   private final SaleRepositoryPort saleRepository;
   private final ProductRepositoryPort productRepository;
@@ -338,6 +342,24 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     Instant startInclusive = startDate.atStartOfDay(businessZone).toInstant();
     Instant endExclusive = endDate.plusDays(1).atStartOfDay(businessZone).toInstant();
     return saleRepository.findByTimestampRangeAndTenantId(startInclusive, endExclusive, tenantId);
+  }
+
+  @Override
+  public List<ProductSalesSummary> summarizeProductSales(
+      LocalDate startDate, LocalDate endDate, String tenantId) {
+    if (startDate == null || endDate == null) {
+      throw new BusinessException("Informe a data inicial e a data final do período.");
+    }
+    if (endDate.isBefore(startDate)) {
+      throw new BusinessException("A data final não pode ser anterior à data inicial.");
+    }
+    if (ChronoUnit.DAYS.between(startDate, endDate) >= MAX_SUMMARY_DAYS) {
+      throw new BusinessException(
+          "O período pode ter no máximo "
+              + MAX_SUMMARY_DAYS
+              + " dias. Escolha um intervalo menor.");
+    }
+    return ProductSalesReport.summarize(listSalesByPeriod(startDate, endDate, tenantId));
   }
 
   @Override
