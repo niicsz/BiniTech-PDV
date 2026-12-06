@@ -35,6 +35,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+  private static final String BAD_REQUEST_CODE = "BAD_REQUEST";
   private static final Set<String> SENSITIVE_FIELDS =
       Set.of(
           "password",
@@ -93,9 +94,11 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(MissingServletRequestParameterException.class)
   public ResponseEntity<ErrorDTO> handleMissingParameter(
       MissingServletRequestParameterException ex) {
-    log.warn("Parâmetro obrigatório ausente: {}", LogSanitizer.neutralize(ex.getParameterName()));
+    if (log.isWarnEnabled()) {
+      log.warn("Parâmetro obrigatório ausente: {}", LogSanitizer.neutralize(ex.getParameterName()));
+    }
     ErrorDTO error = new ErrorDTO();
-    error.setCode("BAD_REQUEST");
+    error.setCode(BAD_REQUEST_CODE);
     error.setMessage("Parâmetro obrigatório ausente: " + ex.getParameterName() + ".");
     error.setTimestamp(OffsetDateTime.now(ZoneOffset.UTC));
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
@@ -103,9 +106,11 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(MethodArgumentTypeMismatchException.class)
   public ResponseEntity<ErrorDTO> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
-    log.warn("Parâmetro com formato inválido: {}", LogSanitizer.neutralize(ex.getName()));
+    if (log.isWarnEnabled()) {
+      log.warn("Parâmetro com formato inválido: {}", LogSanitizer.neutralize(ex.getName()));
+    }
     ErrorDTO error = new ErrorDTO();
-    error.setCode("BAD_REQUEST");
+    error.setCode(BAD_REQUEST_CODE);
     String hint = ex.getRequiredType() == LocalDate.class ? " Use o formato aaaa-mm-dd." : "";
     error.setMessage("Valor inválido para " + ex.getName() + "." + hint);
     error.setTimestamp(OffsetDateTime.now(ZoneOffset.UTC));
@@ -191,7 +196,7 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ErrorDTO> handleIllegalArgument(IllegalArgumentException ex) {
     log.warn("Argumento inválido: {}", ex.getMessage());
     ErrorDTO error = new ErrorDTO();
-    error.setCode("BAD_REQUEST");
+    error.setCode(BAD_REQUEST_CODE);
     error.setMessage(ex.getMessage());
     error.setTimestamp(OffsetDateTime.now(ZoneOffset.UTC));
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
