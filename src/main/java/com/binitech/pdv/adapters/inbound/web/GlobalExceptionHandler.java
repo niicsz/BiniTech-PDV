@@ -9,6 +9,7 @@ import com.binitech.pdv.domain.exception.SessionRejectedException;
 import com.binitech.pdv.domain.exception.TooManyRequestsException;
 import com.binitech.pdv.domain.exception.TwoFactorException;
 import com.binitech.pdv.utils.LogSanitizer;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
@@ -23,8 +24,10 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -83,6 +86,28 @@ public class GlobalExceptionHandler {
     ErrorDTO error = new ErrorDTO();
     error.setCode("MALFORMED_JSON");
     error.setMessage("JSON inválido. Verifique a sintaxe dos dados enviados.");
+    error.setTimestamp(OffsetDateTime.now(ZoneOffset.UTC));
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+  }
+
+  @ExceptionHandler(MissingServletRequestParameterException.class)
+  public ResponseEntity<ErrorDTO> handleMissingParameter(
+      MissingServletRequestParameterException ex) {
+    log.warn("Parâmetro obrigatório ausente: {}", LogSanitizer.neutralize(ex.getParameterName()));
+    ErrorDTO error = new ErrorDTO();
+    error.setCode("BAD_REQUEST");
+    error.setMessage("Parâmetro obrigatório ausente: " + ex.getParameterName() + ".");
+    error.setTimestamp(OffsetDateTime.now(ZoneOffset.UTC));
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+  }
+
+  @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+  public ResponseEntity<ErrorDTO> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+    log.warn("Parâmetro com formato inválido: {}", LogSanitizer.neutralize(ex.getName()));
+    ErrorDTO error = new ErrorDTO();
+    error.setCode("BAD_REQUEST");
+    String hint = ex.getRequiredType() == LocalDate.class ? " Use o formato aaaa-mm-dd." : "";
+    error.setMessage("Valor inválido para " + ex.getName() + "." + hint);
     error.setTimestamp(OffsetDateTime.now(ZoneOffset.UTC));
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
   }
