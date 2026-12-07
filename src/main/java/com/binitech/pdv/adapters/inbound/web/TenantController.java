@@ -4,6 +4,7 @@ import com.binitech.pdv.application.ports.inbound.BillingUseCasePort;
 import com.binitech.pdv.application.ports.inbound.TenantUseCasePort;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.TenantStatus;
 import jakarta.servlet.http.HttpServletRequest;
@@ -71,7 +72,10 @@ public class TenantController {
                           request.fbc(),
                           httpRequest.getHeader("User-Agent"),
                           request.sourceUrl())
-                      : null));
+                      : null,
+                  request.billingCycle() == null
+                      ? null
+                      : BillingCycle.parse(request.billingCycle())));
       Tenant created = result.tenant();
       return ResponseEntity.status(HttpStatus.CREATED)
           .body(
@@ -195,7 +199,8 @@ public class TenantController {
       @Size(max = 64) String eventId,
       @Size(max = 200) String fbp,
       @Size(max = 500) String fbc,
-      @Size(max = 500) String sourceUrl) {}
+      @Size(max = 500) String sourceUrl,
+      @Pattern(regexp = "MONTHLY|YEARLY") String billingCycle) {}
 
   public sealed interface SignupReply permits TenantDTO, SignupResponse, SignupError {}
 

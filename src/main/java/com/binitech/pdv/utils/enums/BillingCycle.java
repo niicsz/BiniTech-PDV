@@ -26,7 +26,7 @@ public enum BillingCycle {
     }
     try {
       return parse(value);
-    } catch (IllegalArgumentException e) {
+    } catch (IllegalArgumentException _) {
       return null;
     }
   }

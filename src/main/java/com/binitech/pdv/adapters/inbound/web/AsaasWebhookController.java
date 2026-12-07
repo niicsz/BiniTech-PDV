@@ -179,7 +179,7 @@ public class AsaasWebhookController {
     }
     try {
       return LocalDate.parse(value.trim());
-    } catch (DateTimeParseException e) {
+    } catch (DateTimeParseException _) {
       return null;
     }
   }

@@ -50,6 +50,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   private static final String BILLING_TYPE_PIX = "PIX";
   private static final String BILLING_TYPE_CREDIT_CARD = "CREDIT_CARD";
   private static final int ANNUAL_CHANGE_WINDOW_DAYS = 30;
+  private static final int MAX_DUE_DATE_AHEAD_DAYS = 31;
   private static final DateTimeFormatter BR_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
   private static final List<String> MONTH_NAMES =
       List.of("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez");
@@ -231,7 +232,11 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
 
   private static void advancePeriod(Subscription subscription, LocalDate dueDate) {
     LocalDate start = subscription.getCurrentPeriodStart();
-    if (dueDate == null || (start != null && !dueDate.isAfter(start))) {
+    LocalDate latestAccepted =
+        LocalDate.now(ZoneId.systemDefault()).plusDays(MAX_DUE_DATE_AHEAD_DAYS);
+    if (dueDate == null
+        || dueDate.isAfter(latestAccepted)
+        || (start != null && !dueDate.isAfter(start))) {
       return;
     }
     LocalDate end = subscription.getCycle().periodEnd(dueDate);
@@ -382,20 +387,27 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
           "Pagamento via Pix indisponível no momento. " + PAYMENT_SUPPORT_MESSAGE);
     }
     BillingCycle cycle = tenant.getBillingCycle();
-    BigDecimal amount =
-        cycle == BillingCycle.YEARLY
-            ? PlanConfig.amount(tenant.getPlanId(), tenant.getExtraUsers(), cycle)
-            : findLatestInvoiceByTenantAndStatuses(
-                    tenantId, InvoiceStatus.OVERDUE, InvoiceStatus.PENDING)
-                .map(Invoice::getAmount)
-                .orElseGet(
-                    () -> PlanConfig.monthlyAmount(tenant.getPlanId(), tenant.getExtraUsers()));
+    Optional<BigDecimal> openInvoice =
+        findLatestInvoiceByTenantAndStatuses(tenantId, InvoiceStatus.OVERDUE, InvoiceStatus.PENDING)
+            .map(Invoice::getAmount);
+    String planName = capitalize(tenant.getPlanId());
+    BigDecimal amount;
+    if (cycle == BillingCycle.YEARLY) {
+      amount =
+          PlanConfig.amount(tenant.getPlanId(), tenant.getExtraUsers(), cycle)
+              .add(openInvoice.orElse(BigDecimal.ZERO));
+      planName = openInvoice.isPresent() ? planName + " + fatura em aberto" : planName;
+    } else {
+      amount =
+          openInvoice.orElseGet(
+              () -> PlanConfig.monthlyAmount(tenant.getPlanId(), tenant.getExtraUsers()));
+    }
     String baseUrl = stripTrailingSlash(frontendUrl);
     try {
       CheckoutSession checkout =
           asaasGateway.createPixCheckout(
               tenant,
-              capitalize(tenant.getPlanId()),
+              planName,
               amount,
               cycle,
               baseUrl + BILLING_SUCCESS_PATH,
@@ -962,7 +974,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     BillingCycle target;
     try {
       target = BillingCycle.parse(cycle);
-    } catch (IllegalArgumentException e) {
+    } catch (IllegalArgumentException _) {
       throw new BusinessException("Escolha a cobrança mensal ou anual.");
     }
     if (PlanConfig.isFree(tenant.getPlanId())) {
