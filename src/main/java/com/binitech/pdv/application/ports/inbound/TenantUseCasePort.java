@@ -2,6 +2,7 @@ package com.binitech.pdv.application.ports.inbound;
 
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.User;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.TenantStatus;
 import java.util.List;
 
@@ -34,7 +35,8 @@ public interface TenantUseCasePort {
       String password,
       String phone,
       TermsAcceptance terms,
-      AdTracking tracking) {}
+      AdTracking tracking,
+      BillingCycle billingCycle) {}
 
   record AdTracking(String eventId, String fbp, String fbc, String userAgent, String sourceUrl) {}
 

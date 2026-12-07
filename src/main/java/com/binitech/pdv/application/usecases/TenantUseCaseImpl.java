@@ -84,6 +84,7 @@ public class TenantUseCaseImpl implements TenantUseCasePort {
     Tenant tenant =
         createTenant(signup.name(), signup.slug(), signup.planId(), email, signup.terms());
     tenant.setContactPhone(digitsOrNull(signup.phone()));
+    tenant.setBillingCycle(signup.billingCycle());
     if (!autoApprove) {
       tenantRepository.save(tenant);
       return new SignupResult(tenant, false, null);

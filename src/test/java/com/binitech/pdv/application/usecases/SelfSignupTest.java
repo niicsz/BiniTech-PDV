@@ -25,6 +25,7 @@ import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.User;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.Role;
 import com.binitech.pdv.utils.enums.TenantStatus;
 import java.time.LocalDate;
@@ -65,6 +66,7 @@ class SelfSignupTest {
         "senha-forte-123",
         "(11) 91234-5678",
         new TermsAcceptance("2026-11-04", "200.1.1.1"),
+        null,
         null);
   }
 
@@ -137,9 +139,10 @@ class SelfSignupTest {
             "11912345678",
             new TermsAcceptance("2026-11-04", "200.1.1.1"),
             new AdTracking(
-                "evt-1", "fb.1.1.2", null, "Mozilla", "https://www.binitechpdv.com.br/signup"));
+                "evt-1", "fb.1.1.2", null, "Mozilla", "https://www.binitechpdv.com.br/signup"),
+            BillingCycle.YEARLY);
 
-    useCase.signUp(consented);
+    assertEquals(BillingCycle.YEARLY, useCase.signUp(consented).tenant().getBillingCycle());
 
     ArgumentCaptor<AdConversionsPort.SignupConversion> sent =
         ArgumentCaptor.forClass(AdConversionsPort.SignupConversion.class);

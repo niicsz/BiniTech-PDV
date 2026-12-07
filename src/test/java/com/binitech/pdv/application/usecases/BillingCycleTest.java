@@ -260,10 +260,6 @@ class BillingCycleTest {
   @DisplayName("Pix anual cobra 10 mensalidades e libera 12 meses a partir do fim do período pago")
   void yearlyPixPaysTenMonthsAndGrantsAYear() {
     tenant.setBillingCycle(BillingCycle.YEARLY);
-    Invoice open = new Invoice();
-    open.setStatus(InvoiceStatus.PENDING);
-    open.setAmount(new BigDecimal("99.00"));
-    when(invoices.findAllByTenantIdOrderByDueDateDesc("t1")).thenReturn(List.of(open));
 
     billing.createPixCheckoutUrl("t1");
 
@@ -308,6 +304,40 @@ class BillingCycleTest {
     assertEquals(today.plusYears(1), annual.getCurrentPeriodEnd());
     assertEquals(today.plusYears(1), annual.getNextBillingDate());
     assertEquals(SubscriptionStatus.ACTIVE, annual.getStatus());
+  }
+
+  @Test
+  @DisplayName("Pix anual com fatura em aberto cobra o ano mais a fatura")
+  void yearlyPixAddsOpenInvoice() {
+    tenant.setBillingCycle(BillingCycle.YEARLY);
+    tenant.setStatus(TenantStatus.BLOCKED);
+    Invoice overdue = new Invoice();
+    overdue.setStatus(InvoiceStatus.OVERDUE);
+    overdue.setAmount(new BigDecimal("99.00"));
+    when(invoices.findAllByTenantIdOrderByDueDateDesc("t1")).thenReturn(List.of(overdue));
+
+    billing.createPixCheckoutUrl("t1");
+
+    verify(asaas)
+        .createPixCheckout(
+            eq(tenant),
+            eq("Starter + fatura em aberto"),
+            eq(new BigDecimal("1089.00")),
+            eq(BillingCycle.YEARLY),
+            anyString(),
+            anyString());
+  }
+
+  @Test
+  @DisplayName("Vencimento muito à frente no aviso não estende o período")
+  void farDueDateIsIgnored() {
+    Subscription annual = subscription("CREDIT_CARD", BillingCycle.YEARLY, today.plusDays(10));
+    annual.setCurrentPeriodStart(today.minusYears(1).plusDays(10));
+    when(invoices.findByAsaasPaymentId(anyString())).thenReturn(Optional.empty());
+
+    billing.confirmSubscriptionPayment("pay_7", "sub_1", "cus_1", null, today.plusYears(3));
+
+    assertEquals(today.plusDays(10), annual.getCurrentPeriodEnd());
   }
 
   @Test
