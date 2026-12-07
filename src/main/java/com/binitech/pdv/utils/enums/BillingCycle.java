@@ -31,6 +31,10 @@ public enum BillingCycle {
     }
   }
 
+  public LocalDate nextDue(LocalDate start) {
+    return this == YEARLY ? start.plusYears(1) : start.plusMonths(1);
+  }
+
   public LocalDate periodEnd(LocalDate start) {
     return this == YEARLY ? start.plusYears(1) : start.plusDays(MONTHLY_PERIOD_DAYS);
   }

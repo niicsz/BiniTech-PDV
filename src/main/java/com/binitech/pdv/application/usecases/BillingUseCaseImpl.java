@@ -245,8 +245,9 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
             && Math.abs(ChronoUnit.DAYS.between(expected, dueDate)) > RENEWAL_TOLERANCE_DAYS)) {
       return;
     }
-    LocalDate end = subscription.getCycle().periodEnd(dueDate);
-    subscription.setCurrentPeriodStart(dueDate);
+    LocalDate newStart = expected != null && expected.isBefore(dueDate) ? expected : dueDate;
+    LocalDate end = subscription.getCycle().nextDue(newStart);
+    subscription.setCurrentPeriodStart(newStart);
     subscription.setCurrentPeriodEnd(end);
     subscription.setNextBillingDate(end);
   }

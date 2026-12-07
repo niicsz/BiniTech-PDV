@@ -200,7 +200,7 @@ public class TenantController {
       @Size(max = 200) String fbp,
       @Size(max = 500) String fbc,
       @Size(max = 500) String sourceUrl,
-      @Pattern(regexp = "MONTHLY|YEARLY") String billingCycle) {}
+      @Pattern(regexp = "(?i)MONTHLY|YEARLY") String billingCycle) {}
 
   public sealed interface SignupReply permits TenantDTO, SignupResponse, SignupError {}
 

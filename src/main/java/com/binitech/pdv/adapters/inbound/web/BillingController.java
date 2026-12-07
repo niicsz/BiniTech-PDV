@@ -202,7 +202,8 @@ public class BillingController {
 
   public record ChangePlanRequest(@NotBlank String planId) {}
 
-  public record ChangeCycleRequest(@NotBlank @Pattern(regexp = "MONTHLY|YEARLY") String cycle) {}
+  public record ChangeCycleRequest(
+      @NotBlank @Pattern(regexp = "(?i)MONTHLY|YEARLY") String cycle) {}
 
   public record ExtraUsersRequest(@NotNull @Min(0) @Max(50) Integer quantity) {}
 
