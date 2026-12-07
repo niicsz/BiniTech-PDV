@@ -400,6 +400,19 @@ class BillingCycleTest {
   }
 
   @Test
+  @DisplayName("Vencimento depois do esperado não dá dias a mais: o período parte da data esperada")
+  void lateDueDateDoesNotAddDays() {
+    Subscription monthly = subscription("CREDIT_CARD", BillingCycle.MONTHLY, today.minusDays(2));
+    monthly.setCurrentPeriodStart(today.minusDays(32));
+    when(invoices.findByAsaasPaymentId(anyString())).thenReturn(Optional.empty());
+
+    billing.confirmSubscriptionPayment("pay_9", "sub_1", "cus_1", null, today.plusDays(3));
+
+    assertEquals(today.minusDays(2), monthly.getCurrentPeriodStart());
+    assertEquals(today.minusDays(2).plusMonths(1), monthly.getCurrentPeriodEnd());
+  }
+
+  @Test
   @DisplayName("Assinatura ativa no cartão não abre um segundo checkout por cima")
   void activeCardSubscriptionBlocksNewCheckout() {
     subscription("CREDIT_CARD", BillingCycle.YEARLY, today.plusDays(200));
