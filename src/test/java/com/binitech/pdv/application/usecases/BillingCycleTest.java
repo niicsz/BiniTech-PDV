@@ -376,6 +376,26 @@ class BillingCycleTest {
   }
 
   @Test
+  @DisplayName("Pix anual pago só aceita pagar o próximo ano nos últimos 30 dias")
+  void yearlyPixRenewalWaitsForWindow() {
+    tenant.setBillingCycle(BillingCycle.YEARLY);
+    subscription("PIX", BillingCycle.YEARLY, today.plusDays(200));
+
+    assertThrows(BusinessException.class, () -> billing.createPixCheckoutUrl("t1"));
+
+    subscription("PIX", BillingCycle.YEARLY, today.plusDays(20));
+    billing.createPixCheckoutUrl("t1");
+    verify(asaas)
+        .createPixCheckout(
+            eq(tenant),
+            eq("Starter"),
+            eq(new BigDecimal("990.00")),
+            eq(BillingCycle.YEARLY),
+            anyString(),
+            anyString());
+  }
+
+  @Test
   @DisplayName("Anual com pagamento atrasado continua travado enquanto o ano não acaba")
   void pastDueYearlyStaysLocked() {
     tenant.setBillingCycle(BillingCycle.YEARLY);
@@ -418,6 +438,9 @@ class BillingCycleTest {
     subscription("CREDIT_CARD", BillingCycle.YEARLY, today.plusDays(200));
 
     assertThrows(BusinessException.class, () -> billing.createCheckoutUrl("t1"));
+    assertThrows(BusinessException.class, () -> billing.createPixCheckoutUrl("t1"));
+    verify(asaas, never())
+        .createPixCheckout(any(), anyString(), any(), any(), anyString(), anyString());
     verify(asaas, never())
         .createSubscriptionCheckout(any(), anyString(), any(), any(), anyString(), anyString());
   }
