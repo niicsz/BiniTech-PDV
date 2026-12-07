@@ -1,5 +1,6 @@
 package com.binitech.pdv.domain;
 
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.SubscriptionStatus;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -13,6 +14,7 @@ public class Subscription {
   private String asaasCustomerId;
   private String planTier;
   private String billingType;
+  private BillingCycle cycle;
   private SubscriptionStatus status;
   private LocalDate currentPeriodStart;
   private LocalDate currentPeriodEnd;
@@ -71,6 +73,14 @@ public class Subscription {
 
   public void setBillingType(String billingType) {
     this.billingType = billingType;
+  }
+
+  public BillingCycle getCycle() {
+    return BillingCycle.orMonthly(cycle);
+  }
+
+  public void setCycle(BillingCycle cycle) {
+    this.cycle = cycle;
   }
 
   public SubscriptionStatus getStatus() {

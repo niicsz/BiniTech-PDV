@@ -1,6 +1,7 @@
 package com.binitech.pdv.config;
 
 import com.binitech.pdv.domain.Tenant;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -65,7 +66,14 @@ public class AsaasGateway {
   }
 
   public CheckoutSession createSubscriptionCheckout(
-      Tenant tenant, String planName, BigDecimal value, String successUrl, String cancelUrl) {
+      Tenant tenant,
+      String planName,
+      BigDecimal value,
+      BillingCycle cycle,
+      String successUrl,
+      String cancelUrl) {
+    BillingCycle billingCycle = BillingCycle.orMonthly(cycle);
+    String period = billingCycle == BillingCycle.YEARLY ? "anual" : "mensal";
     String firstDueDate = LocalDateTime.now(businessZone).plusMinutes(5).format(DUE_DATE_FORMAT);
     return createCheckout(
         new CheckoutRequest(
@@ -77,14 +85,23 @@ public class AsaasGateway {
             List.of(
                 new Item(
                     "BiniTech PDV " + planName,
-                    "Assinatura mensal do plano " + planName + " — " + tenant.getName(),
+                    "Assinatura " + period + " do plano " + planName + " — " + tenant.getName(),
                     1,
                     value)),
-            new SubscriptionRule("MONTHLY", firstDueDate)));
+            new SubscriptionRule(billingCycle.name(), firstDueDate)));
   }
 
   public CheckoutSession createPixCheckout(
-      Tenant tenant, String planName, BigDecimal value, String successUrl, String cancelUrl) {
+      Tenant tenant,
+      String planName,
+      BigDecimal value,
+      BillingCycle cycle,
+      String successUrl,
+      String cancelUrl) {
+    String description =
+        BillingCycle.orMonthly(cycle) == BillingCycle.YEARLY
+            ? "12 meses do plano " + planName + " (Pix) — " + tenant.getName()
+            : "Mensalidade do plano " + planName + " (Pix) — " + tenant.getName();
     return createCheckout(
         new CheckoutRequest(
             List.of("PIX"),
@@ -92,12 +109,7 @@ public class AsaasGateway {
             CHECKOUT_MINUTES_TO_EXPIRE,
             tenant.getId(),
             new Callback(successUrl, cancelUrl, cancelUrl),
-            List.of(
-                new Item(
-                    "BiniTech PDV " + planName,
-                    "Mensalidade do plano " + planName + " (Pix) — " + tenant.getName(),
-                    1,
-                    value)),
+            List.of(new Item("BiniTech PDV " + planName, description, 1, value)),
             null));
   }
 

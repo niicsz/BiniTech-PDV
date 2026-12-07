@@ -25,6 +25,7 @@ public class SubscriptionDocument {
   @Indexed private String asaasCustomerId;
   private String planTier;
   private String billingType;
+  private String cycle;
   private String status;
   private LocalDate currentPeriodStart;
   private LocalDate currentPeriodEnd;

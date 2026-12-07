@@ -1,5 +1,6 @@
 package com.binitech.pdv.domain;
 
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.TenantStatus;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -27,6 +28,7 @@ public class Tenant {
   private String termsAcceptedIp;
   private LocalDateTime dataPurgedAt;
   private int extraUsers;
+  private BillingCycle billingCycle;
   private String contactPhone;
   private Set<String> trialEmailsSent = new LinkedHashSet<>();
 
@@ -66,6 +68,14 @@ public class Tenant {
 
   public int getExtraUsers() {
     return extraUsers;
+  }
+
+  public BillingCycle getBillingCycle() {
+    return BillingCycle.orMonthly(billingCycle);
+  }
+
+  public void setBillingCycle(BillingCycle billingCycle) {
+    this.billingCycle = billingCycle;
   }
 
   public void setExtraUsers(int extraUsers) {

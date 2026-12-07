@@ -20,6 +20,7 @@ public class CheckoutSessionDocument {
   private String billingType;
   private String pendingPlan;
   private Integer pendingExtraUsers;
+  private String cycle;
   private Instant createdAt;
   private Instant paidAt;
 }

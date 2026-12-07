@@ -2,6 +2,7 @@ package com.binitech.pdv.application.ports.inbound;
 
 import com.binitech.pdv.domain.Invoice;
 import com.binitech.pdv.domain.Subscription;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.Role;
 import java.math.BigDecimal;
@@ -47,7 +48,8 @@ public interface BillingUseCasePort {
       String asaasPaymentId,
       String asaasSubscriptionId,
       String asaasCustomerId,
-      String checkoutSessionId);
+      String checkoutSessionId,
+      LocalDate dueDate);
 
   Subscription manuallyActivate(String tenantId, PaymentMethod paymentMethod);
 
@@ -57,8 +59,15 @@ public interface BillingUseCasePort {
 
   PlanOverview setExtraUsers(String tenantId, int extraUsers, Role role);
 
+  PlanOverview changeCycle(String tenantId, String cycle, Role role);
+
   record PlanOption(
-      String id, int maxProducts, int maxSalesPerMonth, int maxOperators, BigDecimal price) {}
+      String id,
+      int maxProducts,
+      int maxSalesPerMonth,
+      int maxOperators,
+      BigDecimal price,
+      BigDecimal yearlyPrice) {}
 
   record PlanOverview(
       String currentPlan,
@@ -71,5 +80,14 @@ public interface BillingUseCasePort {
       List<PlanOption> plans,
       LocalDate trialEndsAt,
       boolean paid,
-      String checkoutUrl) {}
+      String checkoutUrl,
+      Cycle cycle) {}
+
+  record Cycle(
+      BillingCycle current,
+      BigDecimal yearlyAmount,
+      BigDecimal extraUserYearlyPrice,
+      int yearlyMonthsCharged,
+      LocalDate paidUntil,
+      LocalDate changesAvailableFrom) {}
 }

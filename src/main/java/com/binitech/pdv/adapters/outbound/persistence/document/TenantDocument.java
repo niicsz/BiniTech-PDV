@@ -37,6 +37,7 @@ public class TenantDocument {
   private String termsAcceptedIp;
   private LocalDateTime dataPurgedAt;
   private int extraUsers;
+  private String billingCycle;
   private String contactPhone;
   private Set<String> trialEmailsSent;
 }

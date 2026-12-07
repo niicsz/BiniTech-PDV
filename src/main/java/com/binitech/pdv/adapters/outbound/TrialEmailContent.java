@@ -50,7 +50,7 @@ record TrialEmailContent(
               P
                   + "O teste grátis do BiniTech PDV termina amanhã. Para continuar vendendo sem pausa,"
                   + " escolha um plano em <strong>Assinatura</strong>. Os planos começam em R$ 99 por mês,"
-                  + " no Pix ou no cartão.</p>"
+                  + " no Pix ou no cartão, e no anual você paga 10 meses e usa 12.</p>"
                   + P
                   + "Seus produtos, clientes e vendas continuam salvos.</p>",
               "Escolher meu plano",

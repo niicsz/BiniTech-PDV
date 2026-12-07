@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -90,6 +91,17 @@ public class BillingController {
                 authenticatedUserProvider.getUserRole())));
   }
 
+  @PutMapping("/cycle")
+  public ResponseEntity<PlanOverviewDTO> changeCycle(
+      @Valid @RequestBody ChangeCycleRequest request) {
+    return ResponseEntity.ok(
+        toPlanDto(
+            billingUseCase.changeCycle(
+                authenticatedUserProvider.getTenantId(),
+                request.cycle(),
+                authenticatedUserProvider.getUserRole())));
+  }
+
   @GetMapping("/portal")
   public ResponseEntity<UrlDTO> getPortalUrl() {
     String url = billingUseCase.createPortalUrl(authenticatedUserProvider.getTenantId());
@@ -113,11 +125,18 @@ public class BillingController {
                         limitOrNull(p.maxProducts()),
                         limitOrNull(p.maxSalesPerMonth()),
                         p.maxOperators(),
-                        p.price()))
+                        p.price(),
+                        p.yearlyPrice()))
             .toList(),
         overview.trialEndsAt(),
         overview.paid(),
-        overview.checkoutUrl());
+        overview.checkoutUrl(),
+        overview.cycle().current().name(),
+        overview.cycle().yearlyAmount(),
+        overview.cycle().extraUserYearlyPrice(),
+        overview.cycle().yearlyMonthsCharged(),
+        overview.cycle().paidUntil(),
+        overview.cycle().changesAvailableFrom());
   }
 
   private static Integer limitOrNull(int limit) {
@@ -132,6 +151,7 @@ public class BillingController {
         subscription.getAsaasCustomerId(),
         subscription.getPlanTier(),
         subscription.getBillingType(),
+        subscription.getCycle().name(),
         subscription.getStatus() != null ? subscription.getStatus().name() : null,
         subscription.getCurrentPeriodStart(),
         subscription.getCurrentPeriodEnd(),
@@ -167,6 +187,7 @@ public class BillingController {
       String asaasCustomerId,
       String planTier,
       String billingType,
+      String cycle,
       String status,
       LocalDate currentPeriodStart,
       LocalDate currentPeriodEnd,
@@ -181,6 +202,8 @@ public class BillingController {
 
   public record ChangePlanRequest(@NotBlank String planId) {}
 
+  public record ChangeCycleRequest(@NotBlank @Pattern(regexp = "MONTHLY|YEARLY") String cycle) {}
+
   public record ExtraUsersRequest(@NotNull @Min(0) @Max(50) Integer quantity) {}
 
   public record PlanOptionDTO(
@@ -188,7 +211,8 @@ public class BillingController {
       Integer maxProducts,
       Integer maxSalesPerMonth,
       int maxOperators,
-      BigDecimal price) {}
+      BigDecimal price,
+      BigDecimal yearlyPrice) {}
 
   public record PlanOverviewDTO(
       String currentPlan,
@@ -201,7 +225,13 @@ public class BillingController {
       List<PlanOptionDTO> plans,
       LocalDate trialEndsAt,
       boolean paid,
-      String checkoutUrl) {}
+      String checkoutUrl,
+      String billingCycle,
+      BigDecimal yearlyAmount,
+      BigDecimal extraUserYearlyPrice,
+      int yearlyMonthsCharged,
+      LocalDate paidUntil,
+      LocalDate changesAvailableFrom) {}
 
   public record InvoiceDTO(
       String id,
