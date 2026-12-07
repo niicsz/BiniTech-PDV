@@ -347,13 +347,8 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     if (PlanConfig.isFree(tenant.getPlanId())) {
       throw new BusinessException("Plano cortesia não requer pagamento.");
     }
-    if (recurringCardSubscription(tenantId)
-        .filter(s -> s.getStatus() == SubscriptionStatus.ACTIVE)
-        .isPresent()) {
-      throw new BusinessException(
-          "Sua assinatura no cartão já está ativa. Para mudar o plano ou o ciclo, use Plano e"
-              + " usuários.");
-    }
+    ensureNoActiveCardSubscription(tenantId);
+    ensureOutsideAnnualLock(tenantId);
     if (!asaasGateway.isConfigured()) {
       throw new BusinessException(
           "Pagamento online indisponível no momento. " + PAYMENT_SUPPORT_MESSAGE);
@@ -398,6 +393,8 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
       throw new BusinessException(
           "Pagamento via Pix indisponível no momento. " + PAYMENT_SUPPORT_MESSAGE);
     }
+    ensureNoActiveCardSubscription(tenantId);
+    ensureOutsideAnnualLock(tenantId);
     BillingCycle cycle = tenant.getBillingCycle();
     List<Invoice> open = openInvoices(tenantId);
     BigDecimal openTotal =
@@ -1045,6 +1042,16 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
           target);
     }
     return overview(tenant);
+  }
+
+  private void ensureNoActiveCardSubscription(String tenantId) {
+    if (recurringCardSubscription(tenantId)
+        .filter(s -> s.getStatus() == SubscriptionStatus.ACTIVE)
+        .isPresent()) {
+      throw new BusinessException(
+          "Sua assinatura no cartão já está ativa. Para mudar o plano ou o ciclo, use Plano e"
+              + " usuários.");
+    }
   }
 
   private void ensureOutsideAnnualLock(String tenantId) {
