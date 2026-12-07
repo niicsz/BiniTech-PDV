@@ -31,9 +31,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -50,7 +52,8 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   private static final String BILLING_TYPE_PIX = "PIX";
   private static final String BILLING_TYPE_CREDIT_CARD = "CREDIT_CARD";
   private static final int ANNUAL_CHANGE_WINDOW_DAYS = 30;
-  private static final int MAX_DUE_DATE_AHEAD_DAYS = 31;
+  private static final int MAX_DUE_DATE_AHEAD_DAYS = 3;
+  private static final int RENEWAL_TOLERANCE_DAYS = 7;
   private static final DateTimeFormatter BR_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
   private static final List<String> MONTH_NAMES =
       List.of("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez");
@@ -232,11 +235,14 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
 
   private static void advancePeriod(Subscription subscription, LocalDate dueDate) {
     LocalDate start = subscription.getCurrentPeriodStart();
+    LocalDate expected = subscription.getNextBillingDate();
     LocalDate latestAccepted =
         LocalDate.now(ZoneId.systemDefault()).plusDays(MAX_DUE_DATE_AHEAD_DAYS);
     if (dueDate == null
         || dueDate.isAfter(latestAccepted)
-        || (start != null && !dueDate.isAfter(start))) {
+        || (start != null && !dueDate.isAfter(start))
+        || (expected != null
+            && Math.abs(ChronoUnit.DAYS.between(expected, dueDate)) > RENEWAL_TOLERANCE_DAYS)) {
       return;
     }
     LocalDate end = subscription.getCycle().periodEnd(dueDate);
@@ -364,7 +370,12 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
               cycle,
               successUrl,
               cancelUrl);
-      checkoutSessionRepository.save(checkout.id(), tenant.getId(), null, cycle);
+      checkoutSessionRepository.savePlanChange(
+          checkout.id(),
+          tenant.getId(),
+          tenant.getPlanId().toLowerCase(Locale.ROOT),
+          tenant.getExtraUsers(),
+          cycle);
       return checkout.url();
     } catch (AsaasException e) {
       log.error(
@@ -387,20 +398,22 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
           "Pagamento via Pix indisponível no momento. " + PAYMENT_SUPPORT_MESSAGE);
     }
     BillingCycle cycle = tenant.getBillingCycle();
-    Optional<BigDecimal> openInvoice =
-        findLatestInvoiceByTenantAndStatuses(tenantId, InvoiceStatus.OVERDUE, InvoiceStatus.PENDING)
-            .map(Invoice::getAmount);
+    List<Invoice> open = openInvoices(tenantId);
+    BigDecimal openTotal =
+        open.stream()
+            .map(Invoice::getAmount)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
     String planName = capitalize(tenant.getPlanId());
     BigDecimal amount;
     if (cycle == BillingCycle.YEARLY) {
-      amount =
-          PlanConfig.amount(tenant.getPlanId(), tenant.getExtraUsers(), cycle)
-              .add(openInvoice.orElse(BigDecimal.ZERO));
-      planName = openInvoice.isPresent() ? planName + " + fatura em aberto" : planName;
+      amount = PlanConfig.amount(tenant.getPlanId(), tenant.getExtraUsers(), cycle).add(openTotal);
+      planName = open.isEmpty() ? planName : planName + " + fatura em aberto";
     } else {
       amount =
-          openInvoice.orElseGet(
-              () -> PlanConfig.monthlyAmount(tenant.getPlanId(), tenant.getExtraUsers()));
+          open.isEmpty()
+              ? PlanConfig.monthlyAmount(tenant.getPlanId(), tenant.getExtraUsers())
+              : openTotal;
     }
     String baseUrl = stripTrailingSlash(frontendUrl);
     try {
@@ -412,7 +425,14 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
               cycle,
               baseUrl + BILLING_SUCCESS_PATH,
               baseUrl + BILLING_PATH);
-      checkoutSessionRepository.save(checkout.id(), tenant.getId(), BILLING_TYPE_PIX, cycle);
+      checkoutSessionRepository.savePix(
+          checkout.id(),
+          new PlanChange(
+              tenant.getId(),
+              tenant.getPlanId().toLowerCase(Locale.ROOT),
+              tenant.getExtraUsers(),
+              cycle),
+          open.stream().map(Invoice::getId).filter(Objects::nonNull).toList());
       return checkout.url();
     } catch (AsaasException e) {
       log.error(
@@ -532,11 +552,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
             : Optional.ofNullable(checkoutSessionId)
                 .flatMap(checkoutSessionRepository::findTenantId)
                 .orElse(null);
-    BillingCycle cycle =
-        hasText(checkoutSessionId)
-            ? checkoutSessionRepository.findCycle(checkoutSessionId).orElse(null)
-            : null;
-    return activateCardSubscription(asaasSubscriptionId, asaasCustomerId, tenantId, cycle);
+    return activateCardSubscription(asaasSubscriptionId, asaasCustomerId, tenantId, null);
   }
 
   private boolean isPixCheckout(String checkoutSessionId) {
@@ -560,11 +576,19 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     if (!checkoutSessionRepository.markPaid(checkoutSessionId)) {
       return subscriptionRepository.findByTenantId(tenant.getId());
     }
-    BillingCycle cycle =
-        checkoutSessionRepository.findCycle(checkoutSessionId).orElse(BillingCycle.MONTHLY);
+    Optional<PlanChange> paid = checkoutSessionRepository.findPlanChange(checkoutSessionId);
+    BillingCycle cycle = paid.map(PlanChange::cycle).orElse(BillingCycle.MONTHLY);
 
     LocalDate today = LocalDate.now(ZoneId.systemDefault());
     LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+    paid.ifPresent(
+        p -> {
+          tenant.setPlanId(p.planId());
+          tenant.setExtraUsers(p.extraUsers());
+          tenant.setBillingCycle(p.cycle());
+          tenant.setUpdatedAt(now);
+          tenantRepository.save(tenant);
+        });
     Subscription subscription =
         subscriptionRepository.findByTenantId(tenant.getId()).orElseGet(Subscription::new);
     LocalDate periodEnd = subscription.getCurrentPeriodEnd();
@@ -592,7 +616,13 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     subscription.setUpdatedAt(now);
     Subscription saved = subscriptionRepository.save(subscription);
 
-    settleOpenInvoices(tenant.getId(), today, now);
+    Optional<List<String>> paidInvoices =
+        checkoutSessionRepository.findInvoiceIds(checkoutSessionId);
+    if (paidInvoices.isPresent()) {
+      settleInvoices(tenant.getId(), paidInvoices.get(), today, now);
+    } else {
+      settleOpenInvoices(tenant.getId(), today, now);
+    }
     keepCycle(tenant, cycle);
     activateTenant(tenant, now);
 
@@ -689,19 +719,36 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
         .orElseThrow(() -> new ResourceNotFoundException("Tenant", "id", tenantId));
   }
 
-  private void settleOpenInvoices(String tenantId, LocalDate today, LocalDateTime now) {
-    invoiceRepository.findAllByTenantIdOrderByDueDateDesc(tenantId).stream()
+  private List<Invoice> openInvoices(String tenantId) {
+    return invoiceRepository.findAllByTenantIdOrderByDueDateDesc(tenantId).stream()
         .filter(
             invoice ->
                 invoice.getStatus() == InvoiceStatus.PENDING
                     || invoice.getStatus() == InvoiceStatus.OVERDUE)
-        .forEach(
-            invoice -> {
-              invoice.setStatus(InvoiceStatus.PAID);
-              invoice.setPaidAt(today);
-              invoice.setUpdatedAt(now);
-              invoiceRepository.save(invoice);
-            });
+        .toList();
+  }
+
+  private void settleInvoices(
+      String tenantId, List<String> invoiceIds, LocalDate today, LocalDateTime now) {
+    markPaid(
+        openInvoices(tenantId).stream()
+            .filter(invoice -> invoiceIds.contains(invoice.getId()))
+            .toList(),
+        today,
+        now);
+  }
+
+  private void settleOpenInvoices(String tenantId, LocalDate today, LocalDateTime now) {
+    markPaid(openInvoices(tenantId), today, now);
+  }
+
+  private void markPaid(List<Invoice> invoices, LocalDate today, LocalDateTime now) {
+    for (Invoice invoice : invoices) {
+      invoice.setStatus(InvoiceStatus.PAID);
+      invoice.setPaidAt(today);
+      invoice.setUpdatedAt(now);
+      invoiceRepository.save(invoice);
+    }
   }
 
   private void keepCycle(Tenant tenant, BillingCycle cycle) {
@@ -1016,7 +1063,10 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   private static Optional<LocalDate> annualLockUntil(Optional<Subscription> subscription) {
     LocalDate today = LocalDate.now(ZoneId.systemDefault());
     return subscription
-        .filter(s -> s.getStatus() == SubscriptionStatus.ACTIVE)
+        .filter(
+            s ->
+                s.getStatus() == SubscriptionStatus.ACTIVE
+                    || s.getStatus() == SubscriptionStatus.PAST_DUE)
         .filter(s -> s.getCycle() == BillingCycle.YEARLY)
         .map(Subscription::getCurrentPeriodEnd)
         .map(end -> end.minusDays(ANNUAL_CHANGE_WINDOW_DAYS))

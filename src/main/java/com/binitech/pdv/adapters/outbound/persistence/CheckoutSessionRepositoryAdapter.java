@@ -4,6 +4,7 @@ import com.binitech.pdv.adapters.outbound.persistence.document.CheckoutSessionDo
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort;
 import com.binitech.pdv.utils.enums.BillingCycle;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -21,13 +22,16 @@ public class CheckoutSessionRepositoryAdapter implements CheckoutSessionReposito
   }
 
   @Override
-  public void save(String checkoutId, String tenantId, String billingType, BillingCycle cycle) {
+  public void savePix(String checkoutId, PlanChange paid, List<String> invoiceIds) {
     mongo.save(
         CheckoutSessionDocument.builder()
             .id(checkoutId)
-            .tenantId(tenantId)
-            .billingType(billingType)
-            .cycle(BillingCycle.orMonthly(cycle).name())
+            .tenantId(paid.tenantId())
+            .billingType("PIX")
+            .pendingPlan(paid.planId())
+            .pendingExtraUsers(paid.extraUsers())
+            .cycle(BillingCycle.orMonthly(paid.cycle()).name())
+            .invoiceIds(List.copyOf(invoiceIds))
             .createdAt(Instant.now())
             .build());
   }
@@ -43,8 +47,8 @@ public class CheckoutSessionRepositoryAdapter implements CheckoutSessionReposito
   }
 
   @Override
-  public Optional<BillingCycle> findCycle(String checkoutId) {
-    return find(checkoutId).map(d -> BillingCycle.fromStored(d.getCycle()));
+  public Optional<List<String>> findInvoiceIds(String checkoutId) {
+    return find(checkoutId).map(CheckoutSessionDocument::getInvoiceIds);
   }
 
   @Override

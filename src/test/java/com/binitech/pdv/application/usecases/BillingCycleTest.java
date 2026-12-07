@@ -105,6 +105,7 @@ class BillingCycleTest {
     subscription.setStatus(SubscriptionStatus.ACTIVE);
     subscription.setCycle(cycle);
     subscription.setCurrentPeriodEnd(periodEnd);
+    subscription.setNextBillingDate(periodEnd);
     when(subscriptions.findByTenantId("t1")).thenReturn(Optional.of(subscription));
     when(subscriptions.findByAsaasSubscriptionId("sub_1")).thenReturn(Optional.of(subscription));
     return subscription;
@@ -155,7 +156,7 @@ class BillingCycleTest {
             eq(BillingCycle.YEARLY),
             anyString(),
             anyString());
-    verify(checkouts).save("chk_1", "t1", null, BillingCycle.YEARLY);
+    verify(checkouts).savePlanChange("chk_1", "t1", "starter", 0, BillingCycle.YEARLY);
   }
 
   @Test
@@ -205,7 +206,9 @@ class BillingCycleTest {
   void firstYearlyCardPaymentUsesSessionCycle() {
     when(subscriptions.findByAsaasSubscriptionId("sub_9")).thenReturn(Optional.empty());
     when(checkouts.findTenantId("chk_9")).thenReturn(Optional.of("t1"));
-    when(checkouts.findCycle("chk_9")).thenReturn(Optional.of(BillingCycle.YEARLY));
+    when(checkouts.findPlanChange("chk_9"))
+        .thenReturn(Optional.of(new PlanChange("t1", "starter", 0, BillingCycle.YEARLY)));
+    when(checkouts.markPaid("chk_9")).thenReturn(true);
 
     billing.confirmSubscriptionPayment("pay_9", "sub_9", "cus_9", "chk_9", today);
 
@@ -271,12 +274,14 @@ class BillingCycleTest {
             eq(BillingCycle.YEARLY),
             anyString(),
             anyString());
-    verify(checkouts).save("chk_pix", "t1", "PIX", BillingCycle.YEARLY);
+    verify(checkouts)
+        .savePix("chk_pix", new PlanChange("t1", "starter", 0, BillingCycle.YEARLY), List.of());
 
     Subscription current = subscription("PIX", BillingCycle.MONTHLY, today.plusDays(5));
     when(checkouts.findBillingType("chk_pix")).thenReturn(Optional.of("PIX"));
     when(checkouts.findTenantId("chk_pix")).thenReturn(Optional.of("t1"));
-    when(checkouts.findCycle("chk_pix")).thenReturn(Optional.of(BillingCycle.YEARLY));
+    when(checkouts.findPlanChange("chk_pix"))
+        .thenReturn(Optional.of(new PlanChange("t1", "starter", 0, BillingCycle.YEARLY)));
     when(checkouts.markPaid("chk_pix")).thenReturn(true);
 
     Subscription paid =
@@ -338,6 +343,60 @@ class BillingCycleTest {
     billing.confirmSubscriptionPayment("pay_7", "sub_1", "cus_1", null, today.plusYears(3));
 
     assertEquals(today.plusDays(10), annual.getCurrentPeriodEnd());
+  }
+
+  @Test
+  @DisplayName("Pix pago aplica o plano e os usuários do momento em que foi gerado")
+  void paidPixAppliesFrozenPlan() {
+    tenant.setPlanId("enterprise");
+    tenant.setExtraUsers(5);
+    Invoice old = new Invoice();
+    old.setId("inv_old");
+    old.setStatus(InvoiceStatus.OVERDUE);
+    Invoice charged = new Invoice();
+    charged.setId("inv_1");
+    charged.setStatus(InvoiceStatus.OVERDUE);
+    when(invoices.findAllByTenantIdOrderByDueDateDesc("t1")).thenReturn(List.of(charged, old));
+    when(checkouts.findBillingType("chk_pix")).thenReturn(Optional.of("PIX"));
+    when(checkouts.findTenantId("chk_pix")).thenReturn(Optional.of("t1"));
+    when(checkouts.markPaid("chk_pix")).thenReturn(true);
+    when(checkouts.findPlanChange("chk_pix"))
+        .thenReturn(Optional.of(new PlanChange("t1", "pro", 1, BillingCycle.YEARLY)));
+    when(checkouts.findInvoiceIds("chk_pix")).thenReturn(Optional.of(List.of("inv_1")));
+
+    Subscription paid =
+        billing.activateFromCheckoutSession("chk_pix", null, "cus_1", null).orElseThrow();
+
+    assertEquals("pro", tenant.getPlanId());
+    assertEquals(1, tenant.getExtraUsers());
+    assertEquals("pro", paid.getPlanTier());
+    assertEquals(BillingCycle.YEARLY, paid.getCycle());
+    assertEquals(InvoiceStatus.PAID, charged.getStatus());
+    assertEquals(InvoiceStatus.OVERDUE, old.getStatus());
+  }
+
+  @Test
+  @DisplayName("Anual com pagamento atrasado continua travado enquanto o ano não acaba")
+  void pastDueYearlyStaysLocked() {
+    tenant.setBillingCycle(BillingCycle.YEARLY);
+    Subscription annual = subscription("CREDIT_CARD", BillingCycle.YEARLY, today.plusDays(200));
+    annual.setStatus(SubscriptionStatus.PAST_DUE);
+
+    assertThrows(
+        BusinessException.class, () -> billing.changeCycle("t1", "MONTHLY", Role.TENANT_ADMIN));
+  }
+
+  @Test
+  @DisplayName("Vencimento longe da próxima cobrança esperada não mexe no período")
+  void dueDateFarFromExpectedIsIgnored() {
+    Subscription annual = subscription("CREDIT_CARD", BillingCycle.YEARLY, today.plusDays(200));
+    annual.setCurrentPeriodStart(today.minusDays(165));
+    annual.setNextBillingDate(today.plusDays(200));
+    when(invoices.findByAsaasPaymentId(anyString())).thenReturn(Optional.empty());
+
+    billing.confirmSubscriptionPayment("pay_8", "sub_1", "cus_1", null, today);
+
+    assertEquals(today.plusDays(200), annual.getCurrentPeriodEnd());
   }
 
   @Test
