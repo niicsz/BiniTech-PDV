@@ -19,6 +19,7 @@ import com.binitech.pdv.domain.Subscription;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.utils.enums.SubscriptionStatus;
 import com.binitech.pdv.utils.enums.TenantStatus;
+import java.time.LocalDate;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -88,11 +89,38 @@ class AsaasWebhookControllerTest {
             event(
                 "PAYMENT_CONFIRMED",
                 null,
-                new AsaasPayment("pay_1", "cus_1", "sub_1", "CREDIT_CARD", "chk"),
+                new AsaasPayment("pay_1", "cus_1", "sub_1", "CREDIT_CARD", "chk", null),
                 null),
             TOKEN);
 
-    verify(billingUseCase).confirmSubscriptionPayment("pay_1", "sub_1", "cus_1", "chk");
+    verify(billingUseCase).confirmSubscriptionPayment("pay_1", "sub_1", "cus_1", "chk", null);
+  }
+
+  @Test
+  @DisplayName("Renovação repassa o vencimento da cobrança e ignora data inválida")
+  void paymentConfirmed_shouldPassDueDate() {
+    when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
+
+    controller()
+        .handleWebhook(
+            event(
+                "PAYMENT_CONFIRMED",
+                null,
+                new AsaasPayment("pay_5", "cus_1", "sub_1", "CREDIT_CARD", null, "2027-12-07"),
+                null),
+            TOKEN);
+    controller()
+        .handleWebhook(
+            event(
+                "PAYMENT_CONFIRMED",
+                null,
+                new AsaasPayment("pay_6", "cus_1", "sub_1", "CREDIT_CARD", null, "07/12/2027"),
+                null),
+            TOKEN);
+
+    verify(billingUseCase)
+        .confirmSubscriptionPayment("pay_5", "sub_1", "cus_1", null, LocalDate.of(2027, 12, 7));
+    verify(billingUseCase).confirmSubscriptionPayment("pay_6", "sub_1", "cus_1", null, null);
   }
 
   @Test
@@ -105,11 +133,11 @@ class AsaasWebhookControllerTest {
             event(
                 "PAYMENT_RECEIVED",
                 null,
-                new AsaasPayment("pay_1", "cus_1", "sub_1", "CREDIT_CARD", "chk"),
+                new AsaasPayment("pay_1", "cus_1", "sub_1", "CREDIT_CARD", "chk", null),
                 null),
             TOKEN);
 
-    verify(billingUseCase, never()).confirmSubscriptionPayment(any(), any(), any(), any());
+    verify(billingUseCase, never()).confirmSubscriptionPayment(any(), any(), any(), any(), any());
   }
 
   @Test
@@ -122,11 +150,11 @@ class AsaasWebhookControllerTest {
             event(
                 "PAYMENT_RECEIVED",
                 null,
-                new AsaasPayment("pay_2", "cus_1", "sub_1", "PIX", null),
+                new AsaasPayment("pay_2", "cus_1", "sub_1", "PIX", null, null),
                 null),
             TOKEN);
 
-    verify(billingUseCase).confirmSubscriptionPayment("pay_2", "sub_1", "cus_1", null);
+    verify(billingUseCase).confirmSubscriptionPayment("pay_2", "sub_1", "cus_1", null, null);
   }
 
   @Test
@@ -139,11 +167,11 @@ class AsaasWebhookControllerTest {
             event(
                 "PAYMENT_RECEIVED",
                 null,
-                new AsaasPayment("pay_9", "cus_1", null, "PIX", "chk_pix"),
+                new AsaasPayment("pay_9", "cus_1", null, "PIX", "chk_pix", null),
                 null),
             TOKEN);
 
-    verify(billingUseCase).confirmSubscriptionPayment("pay_9", null, "cus_1", "chk_pix");
+    verify(billingUseCase).confirmSubscriptionPayment("pay_9", null, "cus_1", "chk_pix", null);
   }
 
   @Test
@@ -156,7 +184,7 @@ class AsaasWebhookControllerTest {
             event(
                 "PAYMENT_OVERDUE",
                 null,
-                new AsaasPayment("pay_3", "cus_1", "sub_1", "CREDIT_CARD", null),
+                new AsaasPayment("pay_3", "cus_1", "sub_1", "CREDIT_CARD", null, null),
                 null),
             TOKEN);
 

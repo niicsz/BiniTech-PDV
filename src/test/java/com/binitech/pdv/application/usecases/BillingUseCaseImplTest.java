@@ -27,6 +27,7 @@ import com.binitech.pdv.domain.Subscription;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.InvoiceStatus;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.SubscriptionStatus;
@@ -97,6 +98,7 @@ class BillingUseCaseImplTest {
               any(Tenant.class),
               eq("Pro"),
               eq(new BigDecimal("149.00")),
+              eq(BillingCycle.MONTHLY),
               eq("http://localhost:4200/billing?status=success"),
               eq("http://localhost:4200/billing")))
           .thenReturn(
@@ -105,7 +107,7 @@ class BillingUseCaseImplTest {
       assertEquals(
           "https://asaas.com/checkoutSession/show?id=chk_1",
           billingUseCase.createCheckoutUrl("t1"));
-      verify(checkoutSessionRepository).save("chk_1", "t1");
+      verify(checkoutSessionRepository).save("chk_1", "t1", null, BillingCycle.MONTHLY);
     }
 
     @Test
@@ -141,7 +143,7 @@ class BillingUseCaseImplTest {
       when(tenantRepository.findById("t1"))
           .thenReturn(Optional.of(tenant("t1", "starter", TenantStatus.ACTIVE)));
       when(asaasGateway.isConfigured()).thenReturn(true);
-      when(asaasGateway.createSubscriptionCheckout(any(), any(), any(), any(), any()))
+      when(asaasGateway.createSubscriptionCheckout(any(), any(), any(), any(), any(), any()))
           .thenThrow(new AsaasException("falha", null));
 
       BusinessException exception =
@@ -262,7 +264,7 @@ class BillingUseCaseImplTest {
       when(subscriptionRepository.findByTenantId("t1")).thenReturn(Optional.empty());
       when(subscriptionRepository.save(any(Subscription.class))).thenAnswer(returnsFirstArg());
 
-      billingUseCase.confirmSubscriptionPayment("pay_1", "sub_1", "cus_1", "chk_1");
+      billingUseCase.confirmSubscriptionPayment("pay_1", "sub_1", "cus_1", "chk_1", null);
 
       ArgumentCaptor<Subscription> captor = ArgumentCaptor.forClass(Subscription.class);
       verify(subscriptionRepository, atLeastOnce()).save(captor.capture());
@@ -284,7 +286,7 @@ class BillingUseCaseImplTest {
       when(invoiceRepository.findByAsaasPaymentId("pay_2")).thenReturn(Optional.empty());
       when(invoiceRepository.findAllByTenantIdOrderByDueDateDesc("t1")).thenReturn(List.of());
 
-      billingUseCase.confirmSubscriptionPayment("pay_2", "sub_1", "cus_1", "chk_1");
+      billingUseCase.confirmSubscriptionPayment("pay_2", "sub_1", "cus_1", "chk_1", null);
 
       verify(checkoutSessionRepository, never()).findTenantId(any());
       assertEquals(SubscriptionStatus.ACTIVE, sub.getStatus());
@@ -296,7 +298,7 @@ class BillingUseCaseImplTest {
       when(subscriptionRepository.findByAsaasSubscriptionId("sub_9")).thenReturn(Optional.empty());
       when(checkoutSessionRepository.findTenantId("chk_9")).thenReturn(Optional.empty());
 
-      billingUseCase.confirmSubscriptionPayment("pay_9", "sub_9", "cus_9", "chk_9");
+      billingUseCase.confirmSubscriptionPayment("pay_9", "sub_9", "cus_9", "chk_9", null);
 
       verify(subscriptionRepository, never()).save(any());
       verify(tenantRepository, never()).save(any());
@@ -414,14 +416,14 @@ class BillingUseCaseImplTest {
       when(asaasGateway.isConfigured()).thenReturn(true);
       when(invoiceRepository.findAllByTenantIdOrderByDueDateDesc("t1")).thenReturn(List.of());
       when(asaasGateway.createPixCheckout(
-              eq(t), eq("Starter"), eq(new BigDecimal("99.00")), any(), any()))
+              eq(t), eq("Starter"), eq(new BigDecimal("99.00")), any(), any(), any()))
           .thenReturn(
               new CheckoutSession("chk_pix", "https://asaas.com/checkoutSession/show?id=chk_pix"));
 
       String url = billingUseCase.createPixCheckoutUrl("t1");
 
       assertEquals("https://asaas.com/checkoutSession/show?id=chk_pix", url);
-      verify(checkoutSessionRepository).save("chk_pix", "t1", "PIX");
+      verify(checkoutSessionRepository).save("chk_pix", "t1", "PIX", BillingCycle.MONTHLY);
     }
 
     @Test
@@ -435,13 +437,14 @@ class BillingUseCaseImplTest {
       when(asaasGateway.isConfigured()).thenReturn(true);
       when(invoiceRepository.findAllByTenantIdOrderByDueDateDesc("t1"))
           .thenReturn(List.of(overdue));
-      when(asaasGateway.createPixCheckout(eq(t), any(), eq(new BigDecimal("129.00")), any(), any()))
+      when(asaasGateway.createPixCheckout(
+              eq(t), any(), eq(new BigDecimal("129.00")), any(), any(), any()))
           .thenReturn(new CheckoutSession("chk_pix", "url"));
 
       billingUseCase.createPixCheckoutUrl("t1");
 
       verify(asaasGateway)
-          .createPixCheckout(eq(t), any(), eq(new BigDecimal("129.00")), any(), any());
+          .createPixCheckout(eq(t), any(), eq(new BigDecimal("129.00")), any(), any(), any());
     }
 
     @Test
@@ -450,7 +453,7 @@ class BillingUseCaseImplTest {
       when(tenantRepository.findById("t1"))
           .thenReturn(Optional.of(tenant("t1", "free", TenantStatus.ACTIVE)));
       assertThrows(BusinessException.class, () -> billingUseCase.createPixCheckoutUrl("t1"));
-      verify(asaasGateway, never()).createPixCheckout(any(), any(), any(), any(), any());
+      verify(asaasGateway, never()).createPixCheckout(any(), any(), any(), any(), any(), any());
     }
 
     @Test

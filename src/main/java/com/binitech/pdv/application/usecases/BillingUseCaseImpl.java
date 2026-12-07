@@ -20,6 +20,7 @@ import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.InvoiceStatus;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.Role;
@@ -29,6 +30,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -47,7 +49,8 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
       "Entre em contato com o suporte para realizar o pagamento.";
   private static final String BILLING_TYPE_PIX = "PIX";
   private static final String BILLING_TYPE_CREDIT_CARD = "CREDIT_CARD";
-  private static final int BILLING_PERIOD_DAYS = 30;
+  private static final int ANNUAL_CHANGE_WINDOW_DAYS = 30;
+  private static final DateTimeFormatter BR_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
   private static final List<String> MONTH_NAMES =
       List.of("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez");
 
@@ -79,6 +82,10 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
 
   @Override
   public Subscription createSubscription(String tenantId, String planTier) {
+    return createSubscription(tenantId, planTier, BillingCycle.MONTHLY);
+  }
+
+  private Subscription createSubscription(String tenantId, String planTier, BillingCycle cycle) {
     PlanLimits limits = PlanConfig.getLimits(planTier);
     LocalDate today = LocalDate.now(ZoneId.systemDefault());
     LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
@@ -88,9 +95,10 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     subscription.setTenantId(tenantId);
     subscription.setPlanTier(planTier.toLowerCase(Locale.ROOT));
     subscription.setStatus(SubscriptionStatus.ACTIVE);
+    subscription.setCycle(cycle);
     subscription.setCurrentPeriodStart(today);
-    subscription.setCurrentPeriodEnd(today.plusDays(30));
-    subscription.setNextBillingDate(today.plusDays(30));
+    subscription.setCurrentPeriodEnd(cycle.periodEnd(today));
+    subscription.setNextBillingDate(cycle.periodEnd(today));
     subscription.setLastPaymentDate(null);
     subscription.setFailedPaymentCount(0);
     subscription.setCancelledAt(null);
@@ -167,6 +175,11 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
 
   @Override
   public Invoice markInvoicePaid(String asaasPaymentId, String asaasSubscriptionId) {
+    return markInvoicePaid(asaasPaymentId, asaasSubscriptionId, null);
+  }
+
+  private Invoice markInvoicePaid(
+      String asaasPaymentId, String asaasSubscriptionId, LocalDate dueDate) {
     LocalDate today = LocalDate.now(ZoneId.systemDefault());
     LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
 
@@ -179,6 +192,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
           subscription.setLastPaymentDate(today);
           subscription.setFailedPaymentCount(0);
           subscription.setStatus(SubscriptionStatus.ACTIVE);
+          advancePeriod(subscription, dueDate);
           subscription.setUpdatedAt(now);
           subscriptionRepository.save(subscription);
         });
@@ -213,6 +227,17 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
           LogSanitizer.maskId(asaasSubscriptionId));
     }
     return savedInvoice;
+  }
+
+  private static void advancePeriod(Subscription subscription, LocalDate dueDate) {
+    LocalDate start = subscription.getCurrentPeriodStart();
+    if (dueDate == null || (start != null && !dueDate.isAfter(start))) {
+      return;
+    }
+    LocalDate end = subscription.getCycle().periodEnd(dueDate);
+    subscription.setCurrentPeriodStart(dueDate);
+    subscription.setCurrentPeriodEnd(end);
+    subscription.setNextBillingDate(end);
   }
 
   @Override
@@ -294,6 +319,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     Subscription pending = new Subscription();
     pending.setTenantId(tenant.getId());
     pending.setPlanTier(tenant.getPlanId().toLowerCase(Locale.ROOT));
+    pending.setCycle(tenant.getBillingCycle());
     pending.setStatus(
         PlanConfig.isFree(tenant.getPlanId())
             ? SubscriptionStatus.ACTIVE
@@ -309,6 +335,13 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     if (PlanConfig.isFree(tenant.getPlanId())) {
       throw new BusinessException("Plano cortesia não requer pagamento.");
     }
+    if (recurringCardSubscription(tenantId)
+        .filter(s -> s.getStatus() == SubscriptionStatus.ACTIVE)
+        .isPresent()) {
+      throw new BusinessException(
+          "Sua assinatura no cartão já está ativa. Para mudar o plano ou o ciclo, use Plano e"
+              + " usuários.");
+    }
     if (!asaasGateway.isConfigured()) {
       throw new BusinessException(
           "Pagamento online indisponível no momento. " + PAYMENT_SUPPORT_MESSAGE);
@@ -316,15 +349,17 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     String baseUrl = stripTrailingSlash(frontendUrl);
     String successUrl = baseUrl + BILLING_SUCCESS_PATH;
     String cancelUrl = baseUrl + BILLING_PATH;
+    BillingCycle cycle = tenant.getBillingCycle();
     try {
       CheckoutSession checkout =
           asaasGateway.createSubscriptionCheckout(
               tenant,
               capitalize(tenant.getPlanId()),
-              PlanConfig.monthlyAmount(tenant.getPlanId(), tenant.getExtraUsers()),
+              PlanConfig.amount(tenant.getPlanId(), tenant.getExtraUsers(), cycle),
+              cycle,
               successUrl,
               cancelUrl);
-      checkoutSessionRepository.save(checkout.id(), tenant.getId());
+      checkoutSessionRepository.save(checkout.id(), tenant.getId(), null, cycle);
       return checkout.url();
     } catch (AsaasException e) {
       log.error(
@@ -346,10 +381,15 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
       throw new BusinessException(
           "Pagamento via Pix indisponível no momento. " + PAYMENT_SUPPORT_MESSAGE);
     }
+    BillingCycle cycle = tenant.getBillingCycle();
     BigDecimal amount =
-        findLatestInvoiceByTenantAndStatuses(tenantId, InvoiceStatus.OVERDUE, InvoiceStatus.PENDING)
-            .map(Invoice::getAmount)
-            .orElseGet(() -> PlanConfig.monthlyAmount(tenant.getPlanId(), tenant.getExtraUsers()));
+        cycle == BillingCycle.YEARLY
+            ? PlanConfig.amount(tenant.getPlanId(), tenant.getExtraUsers(), cycle)
+            : findLatestInvoiceByTenantAndStatuses(
+                    tenantId, InvoiceStatus.OVERDUE, InvoiceStatus.PENDING)
+                .map(Invoice::getAmount)
+                .orElseGet(
+                    () -> PlanConfig.monthlyAmount(tenant.getPlanId(), tenant.getExtraUsers()));
     String baseUrl = stripTrailingSlash(frontendUrl);
     try {
       CheckoutSession checkout =
@@ -357,9 +397,10 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
               tenant,
               capitalize(tenant.getPlanId()),
               amount,
+              cycle,
               baseUrl + BILLING_SUCCESS_PATH,
               baseUrl + BILLING_PATH);
-      checkoutSessionRepository.save(checkout.id(), tenant.getId(), BILLING_TYPE_PIX);
+      checkoutSessionRepository.save(checkout.id(), tenant.getId(), BILLING_TYPE_PIX, cycle);
       return checkout.url();
     } catch (AsaasException e) {
       log.error(
@@ -437,7 +478,8 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
       String asaasPaymentId,
       String asaasSubscriptionId,
       String asaasCustomerId,
-      String checkoutSessionId) {
+      String checkoutSessionId,
+      LocalDate dueDate) {
     boolean knownSubscription =
         hasText(asaasSubscriptionId)
             && subscriptionRepository.findByAsaasSubscriptionId(asaasSubscriptionId).isPresent();
@@ -445,7 +487,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
       activateFromCheckoutSession(checkoutSessionId, asaasSubscriptionId, asaasCustomerId, null);
       return;
     }
-    markInvoicePaid(asaasPaymentId, asaasSubscriptionId);
+    markInvoicePaid(asaasPaymentId, asaasSubscriptionId, dueDate);
   }
 
   @Override
@@ -478,7 +520,11 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
             : Optional.ofNullable(checkoutSessionId)
                 .flatMap(checkoutSessionRepository::findTenantId)
                 .orElse(null);
-    return activateFromCheckout(asaasSubscriptionId, asaasCustomerId, tenantId);
+    BillingCycle cycle =
+        hasText(checkoutSessionId)
+            ? checkoutSessionRepository.findCycle(checkoutSessionId).orElse(null)
+            : null;
+    return activateCardSubscription(asaasSubscriptionId, asaasCustomerId, tenantId, cycle);
   }
 
   private boolean isPixCheckout(String checkoutSessionId) {
@@ -502,6 +548,8 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     if (!checkoutSessionRepository.markPaid(checkoutSessionId)) {
       return subscriptionRepository.findByTenantId(tenant.getId());
     }
+    BillingCycle cycle =
+        checkoutSessionRepository.findCycle(checkoutSessionId).orElse(BillingCycle.MONTHLY);
 
     LocalDate today = LocalDate.now(ZoneId.systemDefault());
     LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
@@ -518,10 +566,11 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     subscription.setTenantId(tenant.getId());
     subscription.setPlanTier(tenant.getPlanId().toLowerCase(Locale.ROOT));
     subscription.setBillingType(BILLING_TYPE_PIX);
+    subscription.setCycle(cycle);
     subscription.setStatus(SubscriptionStatus.ACTIVE);
     subscription.setCurrentPeriodStart(periodStart);
-    subscription.setCurrentPeriodEnd(periodStart.plusDays(BILLING_PERIOD_DAYS));
-    subscription.setNextBillingDate(periodStart.plusDays(BILLING_PERIOD_DAYS));
+    subscription.setCurrentPeriodEnd(cycle.periodEnd(periodStart));
+    subscription.setNextBillingDate(cycle.periodEnd(periodStart));
     subscription.setLastPaymentDate(today);
     subscription.setFailedPaymentCount(0);
     subscription.setCancelledAt(null);
@@ -532,11 +581,12 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     Subscription saved = subscriptionRepository.save(subscription);
 
     settleOpenInvoices(tenant.getId(), today, now);
+    keepCycle(tenant, cycle);
     activateTenant(tenant, now);
 
     if (log.isInfoEnabled()) {
       log.info(
-          "Mensalidade paga via Pix: tenantId={} validaAte={}",
+          "Pagamento via Pix confirmado: tenantId={} validaAte={}",
           LogSanitizer.maskId(tenant.getId()),
           saved.getCurrentPeriodEnd());
     }
@@ -546,6 +596,14 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   @Override
   public Optional<Subscription> activateFromCheckout(
       String asaasSubscriptionId, String asaasCustomerId, String externalReference) {
+    return activateCardSubscription(asaasSubscriptionId, asaasCustomerId, externalReference, null);
+  }
+
+  private Optional<Subscription> activateCardSubscription(
+      String asaasSubscriptionId,
+      String asaasCustomerId,
+      String externalReference,
+      BillingCycle paidCycle) {
     if (!hasText(externalReference)) {
       log.warn("Checkout pago sem tenant identificável; ativação ignorada.");
       return Optional.empty();
@@ -560,10 +618,11 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
 
     Tenant tenant = tenantOptional.get();
     String planTier = tenant.getPlanId();
+    BillingCycle cycle = paidCycle != null ? paidCycle : tenant.getBillingCycle();
 
     LocalDate today = LocalDate.now(ZoneId.systemDefault());
     LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
-    Subscription subscription = createSubscription(tenant.getId(), planTier);
+    Subscription subscription = createSubscription(tenant.getId(), planTier, cycle);
     if (hasText(asaasSubscriptionId)) {
       subscription.setAsaasSubscriptionId(asaasSubscriptionId);
     }
@@ -575,6 +634,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     subscription.setUpdatedAt(now);
     Subscription saved = subscriptionRepository.save(subscription);
 
+    keepCycle(tenant, cycle);
     activateTenant(tenant, now);
 
     log.info(
@@ -601,6 +661,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     Subscription saved = subscriptionRepository.save(subscription);
 
     settleOpenInvoices(tenantId, today, now);
+    keepCycle(tenant, BillingCycle.MONTHLY);
     activateTenant(tenant, now);
 
     log.info(
@@ -629,6 +690,15 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
               invoice.setUpdatedAt(now);
               invoiceRepository.save(invoice);
             });
+  }
+
+  private void keepCycle(Tenant tenant, BillingCycle cycle) {
+    if (tenant.getBillingCycle() == cycle) {
+      return;
+    }
+    tenant.setBillingCycle(cycle);
+    tenant.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
+    tenantRepository.save(tenant);
   }
 
   private void unblockTenant(String tenantId, LocalDateTime now) {
@@ -745,6 +815,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     if (target.equalsIgnoreCase(tenant.getPlanId())) {
       return overview(tenant);
     }
+    ensureOutsideAnnualLock(tenantId);
     long operators = operatorsInUse(tenantId);
     int newLimit = PlanConfig.operatorLimit(target, tenant.getExtraUsers());
     if (operators > newLimit) {
@@ -770,7 +841,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
               + ". Inative produtos antes de mudar.");
     }
     if (recurringCardSubscription(tenantId).isPresent()) {
-      return startCardPlanChange(tenant, target, tenant.getExtraUsers());
+      return startCardPlanChange(tenant, target, tenant.getExtraUsers(), tenant.getBillingCycle());
     }
     LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
     tenant.setPlanId(target);
@@ -815,8 +886,9 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     if (extraUsers == tenant.getExtraUsers()) {
       return overview(tenant);
     }
+    ensureOutsideAnnualLock(tenantId);
     if (recurringCardSubscription(tenantId).isPresent()) {
-      return startCardPlanChange(tenant, tenant.getPlanId(), extraUsers);
+      return startCardPlanChange(tenant, tenant.getPlanId(), extraUsers, tenant.getBillingCycle());
     }
     tenant.setExtraUsers(extraUsers);
     tenant.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
@@ -837,6 +909,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   private PlanOverview overview(Tenant tenant, String checkoutUrl) {
     String plan = tenant.getPlanId() == null ? "" : tenant.getPlanId().toLowerCase(Locale.ROOT);
     boolean free = PlanConfig.isFree(plan);
+    Optional<Subscription> subscription = subscriptionRepository.findByTenantId(tenant.getId());
     List<PlanOption> options =
         PlanConfig.PAID_PLANS.stream()
             .map(
@@ -847,9 +920,23 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
                       limits.maxProducts(),
                       limits.maxSalesPerMonth(),
                       limits.maxOperators(),
-                      limits.baseMonthlyFee());
+                      limits.baseMonthlyFee(),
+                      PlanConfig.perCycle(limits.baseMonthlyFee(), BillingCycle.YEARLY));
                 })
             .toList();
+    Cycle cycle =
+        new Cycle(
+            tenant.getBillingCycle(),
+            free
+                ? BigDecimal.ZERO
+                : PlanConfig.amount(plan, tenant.getExtraUsers(), BillingCycle.YEARLY),
+            PlanConfig.perCycle(PlanConfig.EXCESS_PER_OPERATOR, BillingCycle.YEARLY),
+            PlanConfig.YEARLY_MONTHS_CHARGED,
+            subscription
+                .filter(s -> s.getStatus() == SubscriptionStatus.ACTIVE)
+                .map(Subscription::getCurrentPeriodEnd)
+                .orElse(null),
+            annualLockUntil(subscription).orElse(null));
     return new PlanOverview(
         plan,
         tenant.getExtraUsers(),
@@ -857,18 +944,75 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
         free ? Integer.MAX_VALUE : PlanConfig.operatorLimit(plan, tenant.getExtraUsers()),
         free ? BigDecimal.ZERO : PlanConfig.monthlyAmount(plan, tenant.getExtraUsers()),
         PlanConfig.EXCESS_PER_OPERATOR,
-        recurringCardSubscription(tenant.getId()).isPresent(),
+        subscription.filter(BillingUseCaseImpl::isRecurringCard).isPresent(),
         options,
         tenant.getTrialEndsAt(),
-        subscriptionRepository
-            .findByTenantId(tenant.getId())
+        subscription
             .map(Subscription::getStatus)
             .filter(s -> s == SubscriptionStatus.ACTIVE || s == SubscriptionStatus.PAST_DUE)
             .isPresent(),
-        checkoutUrl);
+        checkoutUrl,
+        cycle);
   }
 
-  private PlanOverview startCardPlanChange(Tenant tenant, String plan, int extraUsers) {
+  @Override
+  public PlanOverview changeCycle(String tenantId, String cycle, Role role) {
+    ensureBillingManager(role);
+    Tenant tenant = findTenant(tenantId);
+    BillingCycle target;
+    try {
+      target = BillingCycle.parse(cycle);
+    } catch (IllegalArgumentException e) {
+      throw new BusinessException("Escolha a cobrança mensal ou anual.");
+    }
+    if (PlanConfig.isFree(tenant.getPlanId())) {
+      throw new BusinessException("O plano cortesia não tem cobrança.");
+    }
+    if (target == tenant.getBillingCycle()) {
+      return overview(tenant);
+    }
+    ensureOutsideAnnualLock(tenantId);
+    if (recurringCardSubscription(tenantId).isPresent()) {
+      return startCardPlanChange(tenant, tenant.getPlanId(), tenant.getExtraUsers(), target);
+    }
+    tenant.setBillingCycle(target);
+    tenant.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
+    tenantRepository.save(tenant);
+    if (log.isInfoEnabled()) {
+      log.info(
+          "Ciclo de cobrança alterado: tenantId={} ciclo={}",
+          LogSanitizer.maskId(tenantId),
+          target);
+    }
+    return overview(tenant);
+  }
+
+  private void ensureOutsideAnnualLock(String tenantId) {
+    Optional<Subscription> subscription = subscriptionRepository.findByTenantId(tenantId);
+    Optional<LocalDate> availableFrom = annualLockUntil(subscription);
+    if (availableFrom.isEmpty()) {
+      return;
+    }
+    throw new BusinessException(
+        "Seu plano anual está pago até "
+            + subscription.map(Subscription::getCurrentPeriodEnd).map(BR_DATE::format).orElse("")
+            + ". Mudanças de plano, de usuários adicionais ou de ciclo ficam liberadas a partir de "
+            + BR_DATE.format(availableFrom.get())
+            + ", 30 dias antes da renovação. Se precisar antes, fale com o suporte.");
+  }
+
+  private static Optional<LocalDate> annualLockUntil(Optional<Subscription> subscription) {
+    LocalDate today = LocalDate.now(ZoneId.systemDefault());
+    return subscription
+        .filter(s -> s.getStatus() == SubscriptionStatus.ACTIVE)
+        .filter(s -> s.getCycle() == BillingCycle.YEARLY)
+        .map(Subscription::getCurrentPeriodEnd)
+        .map(end -> end.minusDays(ANNUAL_CHANGE_WINDOW_DAYS))
+        .filter(today::isBefore);
+  }
+
+  private PlanOverview startCardPlanChange(
+      Tenant tenant, String plan, int extraUsers, BillingCycle cycle) {
     if (!asaasGateway.isConfigured()) {
       throw new BusinessException(
           "Não foi possível atualizar a assinatura agora. " + PAYMENT_SUPPORT_MESSAGE);
@@ -881,17 +1025,19 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
           asaasGateway.createSubscriptionCheckout(
               tenant,
               planName,
-              PlanConfig.monthlyAmount(plan, extraUsers),
+              PlanConfig.amount(plan, extraUsers, cycle),
+              cycle,
               baseUrl + BILLING_SUCCESS_PATH,
               baseUrl + BILLING_PATH);
       checkoutSessionRepository.savePlanChange(
-          checkout.id(), tenant.getId(), plan.toLowerCase(Locale.ROOT), extraUsers);
+          checkout.id(), tenant.getId(), plan.toLowerCase(Locale.ROOT), extraUsers, cycle);
       if (log.isInfoEnabled()) {
         log.info(
-            "Troca de plano aguardando pagamento: tenantId={} plano={} adicionais={}",
+            "Troca de plano aguardando pagamento: tenantId={} plano={} adicionais={} ciclo={}",
             LogSanitizer.maskId(tenant.getId()),
             LogSanitizer.neutralize(plan),
-            extraUsers);
+            extraUsers,
+            cycle);
       }
       return overview(tenant, checkout.url());
     } catch (AsaasException e) {
@@ -921,10 +1067,12 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     Tenant tenant = tenantOptional.get();
     tenant.setPlanId(change.planId());
     tenant.setExtraUsers(change.extraUsers());
+    tenant.setBillingCycle(change.cycle());
     tenant.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
     tenantRepository.save(tenant);
     Optional<Subscription> activated =
-        activateFromCheckout(newAsaasSubscriptionId, customerId, tenant.getId());
+        activateCardSubscription(
+            newAsaasSubscriptionId, customerId, tenant.getId(), change.cycle());
     if (hasText(oldAsaasSubscriptionId)) {
       try {
         asaasGateway.cancelSubscription(oldAsaasSubscriptionId);
@@ -949,9 +1097,14 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   private Optional<Subscription> recurringCardSubscription(String tenantId) {
     return subscriptionRepository
         .findByTenantId(tenantId)
-        .filter(s -> hasText(s.getAsaasSubscriptionId()))
-        .filter(s -> !BILLING_TYPE_PIX.equals(s.getBillingType()))
-        .filter(s -> s.getStatus() != SubscriptionStatus.CANCELLED);
+        .filter(BillingUseCaseImpl::isRecurringCard);
+  }
+
+  private static boolean isRecurringCard(Subscription subscription) {
+    return subscription.getAsaasSubscriptionId() != null
+        && !subscription.getAsaasSubscriptionId().isBlank()
+        && !BILLING_TYPE_PIX.equals(subscription.getBillingType())
+        && subscription.getStatus() != SubscriptionStatus.CANCELLED;
   }
 
   private long operatorsInUse(String tenantId) {

@@ -2,6 +2,7 @@ package com.binitech.pdv.adapters.outbound.persistence;
 
 import com.binitech.pdv.adapters.outbound.persistence.document.CheckoutSessionDocument;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -20,17 +21,13 @@ public class CheckoutSessionRepositoryAdapter implements CheckoutSessionReposito
   }
 
   @Override
-  public void save(String checkoutId, String tenantId) {
-    save(checkoutId, tenantId, null);
-  }
-
-  @Override
-  public void save(String checkoutId, String tenantId, String billingType) {
+  public void save(String checkoutId, String tenantId, String billingType, BillingCycle cycle) {
     mongo.save(
         CheckoutSessionDocument.builder()
             .id(checkoutId)
             .tenantId(tenantId)
             .billingType(billingType)
+            .cycle(BillingCycle.orMonthly(cycle).name())
             .createdAt(Instant.now())
             .build());
   }
@@ -46,6 +43,11 @@ public class CheckoutSessionRepositoryAdapter implements CheckoutSessionReposito
   }
 
   @Override
+  public Optional<BillingCycle> findCycle(String checkoutId) {
+    return find(checkoutId).map(d -> BillingCycle.fromStored(d.getCycle()));
+  }
+
+  @Override
   public boolean markPaid(String checkoutId) {
     Query unpaid = Query.query(Criteria.where("_id").is(checkoutId).and("paidAt").isNull());
     return mongo
@@ -56,13 +58,15 @@ public class CheckoutSessionRepositoryAdapter implements CheckoutSessionReposito
   }
 
   @Override
-  public void savePlanChange(String checkoutId, String tenantId, String planId, int extraUsers) {
+  public void savePlanChange(
+      String checkoutId, String tenantId, String planId, int extraUsers, BillingCycle cycle) {
     mongo.save(
         CheckoutSessionDocument.builder()
             .id(checkoutId)
             .tenantId(tenantId)
             .pendingPlan(planId)
             .pendingExtraUsers(extraUsers)
+            .cycle(BillingCycle.orMonthly(cycle).name())
             .createdAt(Instant.now())
             .build());
   }
@@ -76,7 +80,8 @@ public class CheckoutSessionRepositoryAdapter implements CheckoutSessionReposito
                 new PlanChange(
                     d.getTenantId(),
                     d.getPendingPlan(),
-                    d.getPendingExtraUsers() == null ? 0 : d.getPendingExtraUsers()));
+                    d.getPendingExtraUsers() == null ? 0 : d.getPendingExtraUsers(),
+                    BillingCycle.orMonthly(BillingCycle.fromStored(d.getCycle()))));
   }
 
   private Optional<CheckoutSessionDocument> find(String checkoutId) {

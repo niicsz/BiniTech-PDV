@@ -4,6 +4,7 @@ import com.binitech.pdv.adapters.outbound.persistence.document.TenantDocument;
 import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataTenantRepository;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.domain.Tenant;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.TenantStatus;
 import java.util.List;
 import java.util.Optional;
@@ -71,6 +72,7 @@ public class TenantRepositoryAdapter implements TenantRepositoryPort {
         .termsAcceptedIp(tenant.getTermsAcceptedIp())
         .dataPurgedAt(tenant.getDataPurgedAt())
         .extraUsers(tenant.getExtraUsers())
+        .billingCycle(tenant.getBillingCycle().name())
         .contactPhone(tenant.getContactPhone())
         .trialEmailsSent(tenant.getTrialEmailsSent())
         .build();
@@ -94,6 +96,7 @@ public class TenantRepositoryAdapter implements TenantRepositoryPort {
     tenant.setTermsAcceptedIp(doc.getTermsAcceptedIp());
     tenant.setDataPurgedAt(doc.getDataPurgedAt());
     tenant.setExtraUsers(doc.getExtraUsers());
+    tenant.setBillingCycle(BillingCycle.fromStored(doc.getBillingCycle()));
     tenant.setContactPhone(doc.getContactPhone());
     tenant.setTrialEmailsSent(doc.getTrialEmailsSent());
     return tenant;

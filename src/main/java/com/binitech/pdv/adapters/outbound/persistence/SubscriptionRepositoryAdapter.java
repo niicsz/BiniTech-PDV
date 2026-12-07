@@ -4,6 +4,7 @@ import com.binitech.pdv.adapters.outbound.persistence.document.SubscriptionDocum
 import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataSubscriptionRepository;
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.domain.Subscription;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.SubscriptionStatus;
 import java.util.List;
 import java.util.Optional;
@@ -56,6 +57,7 @@ public class SubscriptionRepositoryAdapter implements SubscriptionRepositoryPort
         .asaasCustomerId(s.getAsaasCustomerId())
         .planTier(s.getPlanTier())
         .billingType(s.getBillingType())
+        .cycle(s.getCycle().name())
         .status(s.getStatus() != null ? s.getStatus().name() : null)
         .currentPeriodStart(s.getCurrentPeriodStart())
         .currentPeriodEnd(s.getCurrentPeriodEnd())
@@ -76,6 +78,7 @@ public class SubscriptionRepositoryAdapter implements SubscriptionRepositoryPort
     subscription.setAsaasCustomerId(d.getAsaasCustomerId());
     subscription.setPlanTier(d.getPlanTier());
     subscription.setBillingType(d.getBillingType());
+    subscription.setCycle(BillingCycle.fromStored(d.getCycle()));
     subscription.setStatus(
         d.getStatus() != null ? SubscriptionStatus.valueOf(d.getStatus()) : null);
     subscription.setCurrentPeriodStart(d.getCurrentPeriodStart());

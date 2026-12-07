@@ -1,5 +1,6 @@
 package com.binitech.pdv.config;
 
+import com.binitech.pdv.utils.enums.BillingCycle;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
@@ -14,6 +15,7 @@ public class PlanConfig {
   public static final BigDecimal EXCESS_PER_OPERATOR = new BigDecimal("30.00");
   public static final List<String> PAID_PLANS = List.of("starter", "pro", "enterprise");
   public static final int MAX_EXTRA_USERS = 50;
+  public static final int YEARLY_MONTHS_CHARGED = 10;
 
   public record PlanLimits(
       int maxProducts, int maxSalesPerMonth, int maxOperators, BigDecimal baseMonthlyFee) {}
@@ -33,6 +35,16 @@ public class PlanConfig {
     return getLimits(planTier)
         .baseMonthlyFee()
         .add(EXCESS_PER_OPERATOR.multiply(BigDecimal.valueOf(Math.max(0, extraUsers))));
+  }
+
+  public static BigDecimal amount(String planTier, int extraUsers, BillingCycle cycle) {
+    return perCycle(monthlyAmount(planTier, extraUsers), cycle);
+  }
+
+  public static BigDecimal perCycle(BigDecimal monthly, BillingCycle cycle) {
+    return BillingCycle.orMonthly(cycle) == BillingCycle.YEARLY
+        ? monthly.multiply(BigDecimal.valueOf(YEARLY_MONTHS_CHARGED))
+        : monthly;
   }
 
   public static int operatorLimit(String planTier, int extraUsers) {

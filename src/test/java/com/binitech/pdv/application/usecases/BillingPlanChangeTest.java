@@ -27,6 +27,7 @@ import com.binitech.pdv.config.BillingAsaasConfig;
 import com.binitech.pdv.domain.Subscription;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.Role;
 import com.binitech.pdv.utils.enums.SubscriptionStatus;
 import com.binitech.pdv.utils.enums.TenantStatus;
@@ -105,7 +106,8 @@ class BillingPlanChangeTest {
       "Upgrade no cartão abre um checkout com o valor novo e só troca o plano após o pagamento")
   void upgradeWithCardOpensCheckout() {
     cardSubscription();
-    when(asaas.createSubscriptionCheckout(any(), anyString(), any(), anyString(), anyString()))
+    when(asaas.createSubscriptionCheckout(
+            any(), anyString(), any(), any(), anyString(), anyString()))
         .thenReturn(
             new CheckoutSession("chk_1", "https://asaas.com/checkoutSession/show?id=chk_1"));
 
@@ -116,8 +118,13 @@ class BillingPlanChangeTest {
     assertEquals("https://asaas.com/checkoutSession/show?id=chk_1", overview.checkoutUrl());
     verify(asaas)
         .createSubscriptionCheckout(
-            eq(tenant), eq("Pro"), eq(new BigDecimal("149.00")), anyString(), anyString());
-    verify(checkouts).savePlanChange("chk_1", "t1", "pro", 0);
+            eq(tenant),
+            eq("Pro"),
+            eq(new BigDecimal("149.00")),
+            eq(BillingCycle.MONTHLY),
+            anyString(),
+            anyString());
+    verify(checkouts).savePlanChange("chk_1", "t1", "pro", 0, BillingCycle.MONTHLY);
     verify(tenants, never()).save(any());
     verify(subscriptions, never()).save(any());
   }
@@ -127,11 +134,12 @@ class BillingPlanChangeTest {
   void paidCheckoutAppliesPlanAndCancelsOld() {
     cardSubscription();
     when(checkouts.findBillingType("chk_1")).thenReturn(Optional.empty());
-    when(checkouts.findPlanChange("chk_1")).thenReturn(Optional.of(new PlanChange("t1", "pro", 2)));
+    when(checkouts.findPlanChange("chk_1"))
+        .thenReturn(Optional.of(new PlanChange("t1", "pro", 2, BillingCycle.MONTHLY)));
     when(checkouts.markPaid("chk_1")).thenReturn(true);
     when(subscriptions.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-    billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1");
+    billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1", null);
 
     assertEquals("pro", tenant.getPlanId());
     assertEquals(2, tenant.getExtraUsers());
@@ -146,7 +154,8 @@ class BillingPlanChangeTest {
   @DisplayName("Aviso com a assinatura antiga não aplica a troca nem cancela nada")
   void checkoutPaidWithOldSubscriptionWaitsForPayment() {
     cardSubscription();
-    when(checkouts.findPlanChange("chk_1")).thenReturn(Optional.of(new PlanChange("t1", "pro", 0)));
+    when(checkouts.findPlanChange("chk_1"))
+        .thenReturn(Optional.of(new PlanChange("t1", "pro", 0, BillingCycle.MONTHLY)));
 
     billing.activateFromCheckoutSession("chk_1", "sub_1", "cus_1", "t1");
 
@@ -159,7 +168,8 @@ class BillingPlanChangeTest {
   @DisplayName("Aviso repetido do mesmo checkout não troca o plano duas vezes")
   void duplicatedWebhookIsIgnored() {
     cardSubscription();
-    when(checkouts.findPlanChange("chk_1")).thenReturn(Optional.of(new PlanChange("t1", "pro", 0)));
+    when(checkouts.findPlanChange("chk_1"))
+        .thenReturn(Optional.of(new PlanChange("t1", "pro", 0, BillingCycle.MONTHLY)));
     when(checkouts.markPaid("chk_1")).thenReturn(false);
 
     billing.activateFromCheckoutSession("chk_1", "sub_2", "cus_1", "t1");
@@ -174,7 +184,7 @@ class BillingPlanChangeTest {
     billing.changePlan("t1", "enterprise", Role.TENANT_ADMIN);
     assertEquals("enterprise", tenant.getPlanId());
     verify(asaas, never())
-        .createSubscriptionCheckout(any(), anyString(), any(), anyString(), anyString());
+        .createSubscriptionCheckout(any(), anyString(), any(), any(), anyString(), anyString());
   }
 
   @Test
@@ -207,7 +217,7 @@ class BillingPlanChangeTest {
     cardSubscription();
     doThrow(new AsaasException("HTTP 400", null))
         .when(asaas)
-        .createSubscriptionCheckout(any(), anyString(), any(), anyString(), anyString());
+        .createSubscriptionCheckout(any(), anyString(), any(), any(), anyString(), anyString());
     assertThrows(BusinessException.class, () -> billing.changePlan("t1", "pro", Role.TENANT_ADMIN));
     assertEquals("starter", tenant.getPlanId());
     verify(tenants, never()).save(any());
@@ -234,7 +244,8 @@ class BillingPlanChangeTest {
   @DisplayName("No cartão, usuários adicionais passam pelo checkout com o valor novo")
   void extraUsersWithCardOpenCheckout() {
     cardSubscription();
-    when(asaas.createSubscriptionCheckout(any(), anyString(), any(), anyString(), anyString()))
+    when(asaas.createSubscriptionCheckout(
+            any(), anyString(), any(), any(), anyString(), anyString()))
         .thenReturn(new CheckoutSession("chk_2", "https://asaas.com/c/chk_2"));
 
     PlanOverview overview = billing.setExtraUsers("t1", 2, Role.TENANT_ADMIN);
@@ -243,8 +254,13 @@ class BillingPlanChangeTest {
     assertEquals("https://asaas.com/c/chk_2", overview.checkoutUrl());
     verify(asaas)
         .createSubscriptionCheckout(
-            eq(tenant), anyString(), eq(new BigDecimal("159.00")), anyString(), anyString());
-    verify(checkouts).savePlanChange("chk_2", "t1", "starter", 2);
+            eq(tenant),
+            anyString(),
+            eq(new BigDecimal("159.00")),
+            eq(BillingCycle.MONTHLY),
+            anyString(),
+            anyString());
+    verify(checkouts).savePlanChange("chk_2", "t1", "starter", 2, BillingCycle.MONTHLY);
   }
 
   @Test

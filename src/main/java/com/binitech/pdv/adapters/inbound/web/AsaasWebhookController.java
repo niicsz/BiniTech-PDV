@@ -11,6 +11,7 @@ import com.binitech.pdv.utils.enums.TenantStatus;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -116,7 +117,11 @@ public class AsaasWebhookController {
       return;
     }
     billingUseCase.confirmSubscriptionPayment(
-        payment.id(), payment.subscription(), payment.customer(), payment.checkoutSession());
+        payment.id(),
+        payment.subscription(),
+        payment.customer(),
+        payment.checkoutSession(),
+        parseDate(payment.dueDate()));
   }
 
   private void handlePaymentFailed(AsaasPayment payment) {
@@ -168,6 +173,17 @@ public class AsaasWebhookController {
     }
   }
 
+  private static LocalDate parseDate(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    try {
+      return LocalDate.parse(value.trim());
+    } catch (DateTimeParseException e) {
+      return null;
+    }
+  }
+
   private boolean hasText(String value) {
     return value != null && !value.isBlank();
   }
@@ -186,7 +202,8 @@ public class AsaasWebhookController {
       String customer,
       String subscription,
       String billingType,
-      String checkoutSession) {}
+      String checkoutSession,
+      String dueDate) {}
 
   public record AsaasSubscription(String id, String customer) {}
 }
