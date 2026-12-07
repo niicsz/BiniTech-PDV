@@ -20,6 +20,8 @@ public class Product implements Serializable {
   private String ncm;
   private String cfop;
   private String csosn;
+  private String classTrib;
+  private String simplesActivity;
   private boolean deliveryVisible;
   private String imageKey;
 
@@ -69,6 +71,22 @@ public class Product implements Serializable {
 
   public void setCsosn(String csosn) {
     this.csosn = csosn;
+  }
+
+  public String getClassTrib() {
+    return classTrib;
+  }
+
+  public void setClassTrib(String classTrib) {
+    this.classTrib = classTrib;
+  }
+
+  public String getSimplesActivity() {
+    return simplesActivity;
+  }
+
+  public void setSimplesActivity(String simplesActivity) {
+    this.simplesActivity = simplesActivity;
   }
 
   public String getId() {
