@@ -107,7 +107,8 @@ class BillingUseCaseImplTest {
       assertEquals(
           "https://asaas.com/checkoutSession/show?id=chk_1",
           billingUseCase.createCheckoutUrl("t1"));
-      verify(checkoutSessionRepository).save("chk_1", "t1", null, BillingCycle.MONTHLY);
+      verify(checkoutSessionRepository)
+          .savePlanChange("chk_1", "t1", "pro", 0, BillingCycle.MONTHLY);
     }
 
     @Test
@@ -423,7 +424,12 @@ class BillingUseCaseImplTest {
       String url = billingUseCase.createPixCheckoutUrl("t1");
 
       assertEquals("https://asaas.com/checkoutSession/show?id=chk_pix", url);
-      verify(checkoutSessionRepository).save("chk_pix", "t1", "PIX", BillingCycle.MONTHLY);
+      verify(checkoutSessionRepository)
+          .savePix(
+              "chk_pix",
+              new CheckoutSessionRepositoryPort.PlanChange(
+                  "t1", "starter", 0, BillingCycle.MONTHLY),
+              List.of());
     }
 
     @Test

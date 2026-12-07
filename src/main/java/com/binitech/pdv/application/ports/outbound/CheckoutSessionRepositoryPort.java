@@ -1,16 +1,17 @@
 package com.binitech.pdv.application.ports.outbound;
 
 import com.binitech.pdv.utils.enums.BillingCycle;
+import java.util.List;
 import java.util.Optional;
 
 public interface CheckoutSessionRepositoryPort {
-  void save(String checkoutId, String tenantId, String billingType, BillingCycle cycle);
+  void savePix(String checkoutId, PlanChange paid, List<String> invoiceIds);
 
   Optional<String> findTenantId(String checkoutId);
 
   Optional<String> findBillingType(String checkoutId);
 
-  Optional<BillingCycle> findCycle(String checkoutId);
+  Optional<List<String>> findInvoiceIds(String checkoutId);
 
   boolean markPaid(String checkoutId);
 

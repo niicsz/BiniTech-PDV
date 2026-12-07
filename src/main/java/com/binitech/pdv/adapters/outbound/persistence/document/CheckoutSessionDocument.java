@@ -1,6 +1,7 @@
 package com.binitech.pdv.adapters.outbound.persistence.document;
 
 import java.time.Instant;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,6 +22,7 @@ public class CheckoutSessionDocument {
   private String pendingPlan;
   private Integer pendingExtraUsers;
   private String cycle;
+  private List<String> invoiceIds;
   private Instant createdAt;
   private Instant paidAt;
 }
