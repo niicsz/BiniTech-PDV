@@ -39,8 +39,8 @@ public class ProductDocument {
   private String ncm;
   private String cfop;
   private String csosn;
-  private String classTrib;
-  private String simplesActivity;
   private boolean deliveryVisible;
   private String imageKey;
+  private String simplesActivity;
+  private String classTrib;
 }
