@@ -73,9 +73,7 @@ public class TenantController {
                           httpRequest.getHeader("User-Agent"),
                           request.sourceUrl())
                       : null,
-                  request.billingCycle() == null
-                      ? null
-                      : BillingCycle.parse(request.billingCycle())));
+                  billingCycleOf(request.billingCycle())));
       Tenant created = result.tenant();
       return ResponseEntity.status(HttpStatus.CREATED)
           .body(
@@ -97,6 +95,17 @@ public class TenantController {
             request.billingEmail(),
             new TenantUseCasePort.TermsAcceptance(request.termsVersion(), ip));
     return ResponseEntity.status(HttpStatus.CREATED).body(toDto(tenant));
+  }
+
+  static BillingCycle billingCycleOf(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    try {
+      return BillingCycle.parse(value);
+    } catch (IllegalArgumentException _) {
+      throw new BusinessException("Escolha a cobrança mensal ou anual.");
+    }
   }
 
   @GetMapping("/api/public/tenants/slug/{slug}")
@@ -200,7 +209,8 @@ public class TenantController {
       @Size(max = 200) String fbp,
       @Size(max = 500) String fbc,
       @Size(max = 500) String sourceUrl,
-      @Pattern(regexp = "(?i)MONTHLY|YEARLY") String billingCycle) {}
+      @Pattern(regexp = "(?i)(MONTHLY|YEARLY)", message = "Escolha a cobrança mensal ou anual.")
+          String billingCycle) {}
 
   public sealed interface SignupReply permits TenantDTO, SignupResponse, SignupError {}
 
