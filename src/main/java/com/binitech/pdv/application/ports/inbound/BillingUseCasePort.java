@@ -14,9 +14,6 @@ public interface BillingUseCasePort {
 
   Subscription createSubscription(String tenantId, String planTier);
 
-  Invoice generateMonthlyInvoice(
-      String tenantId, int activeProducts, int monthlySales, int operators);
-
   Invoice markInvoicePaid(String asaasPaymentId, String asaasSubscriptionId);
 
   void recordPaymentFailure(String asaasSubscriptionId);

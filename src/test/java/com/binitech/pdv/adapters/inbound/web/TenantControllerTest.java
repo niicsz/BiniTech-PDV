@@ -1,5 +1,8 @@
 package com.binitech.pdv.adapters.inbound.web;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,9 +17,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.binitech.pdv.application.ports.inbound.BillingUseCasePort;
 import com.binitech.pdv.application.ports.inbound.TenantUseCasePort;
 import com.binitech.pdv.domain.Tenant;
+import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.utils.enums.BillingCycle;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
@@ -40,6 +47,7 @@ class TenantControllerTest {
                     tenantUseCase,
                     billingUseCase,
                     new SignupRateLimiter(3, java.time.Duration.ofHours(24))))
+            .setControllerAdvice(new GlobalExceptionHandler())
             .build();
   }
 
@@ -140,6 +148,61 @@ class TenantControllerTest {
     }
     verify(tenantUseCase, never())
         .createTenant(anyString(), anyString(), anyString(), anyString(), any());
+  }
+
+  @Test
+  @DisplayName("Ciclo inválido no cadastro devolve 400 e não cria a loja")
+  void signupWithInvalidCycleReturnsBadRequest() throws Exception {
+    for (String cycle : new String[] {"WEEKLY", "MONTHLYX", "YEARLY MONTHLY", " "}) {
+      mockMvc
+          .perform(
+              post("/api/public/tenants")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(selfSignupBody(cycle)))
+          .andExpect(status().isBadRequest());
+    }
+    verify(tenantUseCase, never()).signUp(any());
+  }
+
+  @Test
+  @DisplayName("Ciclo em minúsculas no cadastro vira YEARLY")
+  void signupAcceptsLowercaseCycle() throws Exception {
+    Tenant tenant = new Tenant();
+    tenant.setId("tenant-1");
+    tenant.setName("Mercado do João");
+    tenant.setStatus(com.binitech.pdv.utils.enums.TenantStatus.ACTIVE);
+    when(tenantUseCase.signUp(any()))
+        .thenReturn(new TenantUseCasePort.SignupResult(tenant, true, "dono@mercado.com"));
+
+    mockMvc
+        .perform(
+            post("/api/public/tenants")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(selfSignupBody("yearly")))
+        .andExpect(status().isCreated());
+
+    ArgumentCaptor<TenantUseCasePort.SelfSignup> sent =
+        ArgumentCaptor.forClass(TenantUseCasePort.SelfSignup.class);
+    verify(tenantUseCase).signUp(sent.capture());
+    assertEquals(BillingCycle.YEARLY, sent.getValue().billingCycle());
+  }
+
+  @Test
+  @DisplayName("Ciclo que escapar da validação vira erro de negócio (400), nunca 500")
+  void billingCycleOfRejectsUnknownValues() {
+    assertEquals(BillingCycle.MONTHLY, TenantController.billingCycleOf("Monthly"));
+    assertNull(TenantController.billingCycleOf(null));
+    assertNull(TenantController.billingCycleOf(" "));
+    assertThrows(BusinessException.class, () -> TenantController.billingCycleOf("WEEKLY"));
+  }
+
+  private String selfSignupBody(String cycle) {
+    return "{\"name\":\"Mercado do João\",\"planId\":\"pro\","
+        + "\"billingEmail\":\"dono@mercado.com\",\"password\":\"senha-forte-123\","
+        + "\"acceptedTerms\":true,\"termsVersion\":\"2026-12-07\","
+        + "\"billingCycle\":\""
+        + cycle
+        + "\"}";
   }
 
   private String signupBody(String acceptedTerms) {

@@ -55,8 +55,6 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   private static final int MAX_DUE_DATE_AHEAD_DAYS = 3;
   private static final int RENEWAL_TOLERANCE_DAYS = 7;
   private static final DateTimeFormatter BR_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-  private static final List<String> MONTH_NAMES =
-      List.of("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez");
 
   private final SubscriptionRepositoryPort subscriptionRepository;
   private final InvoiceRepositoryPort invoiceRepository;
@@ -118,61 +116,6 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
           LogSanitizer.maskId(saved.getTenantId()),
           LogSanitizer.neutralize(saved.getPlanTier()),
           limits.baseMonthlyFee());
-    }
-    return saved;
-  }
-
-  @Override
-  public Invoice generateMonthlyInvoice(
-      String tenantId, int activeProducts, int monthlySales, int operators) {
-    Subscription subscription =
-        subscriptionRepository
-            .findByTenantId(tenantId)
-            .orElseThrow(() -> new ResourceNotFoundException("Subscription", "tenantId", tenantId));
-    PlanLimits limits = PlanConfig.getLimits(subscription.getPlanTier());
-    LocalDate today = LocalDate.now(ZoneId.systemDefault());
-    LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
-
-    int effectiveOperators =
-        operators >= 0
-            ? operators
-            : (int) userRepository.countByTenantIdAndRole(tenantId, "OPERATOR");
-    int extraOperators =
-        Math.max(
-            Math.max(effectiveOperators - limits.maxOperators(), 0),
-            tenantRepository.findById(tenantId).map(Tenant::getExtraUsers).orElse(0));
-
-    BigDecimal baseAmount = limits.baseMonthlyFee();
-    BigDecimal excessAmount =
-        PlanConfig.EXCESS_PER_OPERATOR.multiply(BigDecimal.valueOf(extraOperators));
-
-    Invoice invoice = new Invoice();
-    invoice.setTenantId(tenantId);
-    invoice.setSubscriptionId(subscription.getId());
-    invoice.setAmount(baseAmount.add(excessAmount));
-    invoice.setStatus(InvoiceStatus.PENDING);
-    invoice.setDueDate(today.plusDays(5));
-    invoice.setPaidAt(null);
-    invoice.setDescription(buildDescription(subscription.getPlanTier(), today, extraOperators));
-    invoice.setBaseAmount(baseAmount);
-    invoice.setExcessAmount(excessAmount);
-    invoice.setCreatedAt(now);
-    invoice.setUpdatedAt(now);
-
-    Invoice saved = invoiceRepository.save(invoice);
-
-    subscription.setCurrentPeriodStart(today);
-    subscription.setCurrentPeriodEnd(today.plusDays(30));
-    subscription.setNextBillingDate(today.plusDays(30));
-    subscription.setUpdatedAt(now);
-    subscriptionRepository.save(subscription);
-
-    if (log.isInfoEnabled()) {
-      log.info(
-          "Fatura mensal gerada: tenantId={} invoiceId={} total={}",
-          LogSanitizer.maskId(tenantId),
-          LogSanitizer.maskId(saved.getId()),
-          saved.getAmount());
     }
     return saved;
   }
@@ -811,34 +754,6 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     return invoiceRepository.findAllByTenantIdOrderByDueDateDesc(tenantId).stream()
         .filter(invoice -> acceptedStatuses.contains(invoice.getStatus()))
         .findFirst();
-  }
-
-  private String buildDescription(String planTier, LocalDate referenceDate, int extraOperators) {
-    StringBuilder description =
-        new StringBuilder(
-            "Assinatura "
-                + capitalize(planTier)
-                + " "
-                + MONTH_NAMES.get(referenceDate.getMonthValue() - 1)
-                + "/"
-                + referenceDate.getYear());
-
-    StringBuilder extras = new StringBuilder();
-    appendExtra(extras, extraOperators, "operador");
-    if (!extras.isEmpty()) {
-      description.append(" + ").append(extras);
-    }
-    return description.toString();
-  }
-
-  private void appendExtra(StringBuilder extras, int quantity, String label) {
-    if (quantity <= 0) {
-      return;
-    }
-    if (!extras.isEmpty()) {
-      extras.append(", ");
-    }
-    extras.append(quantity).append(' ').append(label).append(quantity > 1 ? "s extras" : " extra");
   }
 
   private String capitalize(String value) {

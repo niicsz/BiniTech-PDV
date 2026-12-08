@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataProductRepository;
 import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataUserRepository;
+import com.binitech.pdv.application.ports.inbound.BillingUseCasePort;
 import com.binitech.pdv.application.ports.inbound.BillingUseCasePort.PlanOverview;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort.PlanChange;
@@ -36,6 +37,7 @@ import com.binitech.pdv.utils.enums.TenantStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -443,6 +445,14 @@ class BillingCycleTest {
         .createPixCheckout(any(), anyString(), any(), any(), anyString(), anyString());
     verify(asaas, never())
         .createSubscriptionCheckout(any(), anyString(), any(), any(), anyString(), anyString());
+  }
+
+  @Test
+  @DisplayName("Não existe mais geração de fatura mensal que encurtaria o anual para 30 dias")
+  void noMonthlyInvoiceGeneration() {
+    assertTrue(
+        Arrays.stream(BillingUseCasePort.class.getMethods())
+            .noneMatch(m -> m.getName().equals("generateMonthlyInvoice")));
   }
 
   @Test
