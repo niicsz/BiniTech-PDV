@@ -80,6 +80,8 @@ class SaleFiscalPublisherTest {
     product.setNcm("22021000");
     product.setCfop("5102");
     product.setCsosn("102");
+    product.setClassTrib("200003");
+    product.setSimplesActivity("02");
     return product;
   }
 
@@ -99,6 +101,8 @@ class SaleFiscalPublisherTest {
     assertEquals("2026-10-31T15:00:00Z", sent.occurredAt().toString());
     assertEquals("22021000", sent.items().get(0).ncm());
     assertEquals("7894900011517", sent.items().get(0).barcode());
+    assertEquals("200003", sent.items().get(0).classTrib());
+    assertEquals("02", sent.items().get(0).simplesActivity());
     assertEquals(new BigDecimal("11.00"), sent.items().get(0).total());
     assertEquals("PIX", sent.payments().get(0).method());
     verify(saleRepository).markFiscalPublished("s1");
@@ -138,6 +142,8 @@ class SaleFiscalPublisherTest {
     SaleCompletedEvent event = publisher.toEvent(sale(), Map.of());
 
     assertNull(event.items().get(0).ncm());
+    assertNull(event.items().get(0).classTrib());
+    assertNull(event.items().get(0).simplesActivity());
     assertEquals("Refrigerante", event.items().get(0).description());
   }
 

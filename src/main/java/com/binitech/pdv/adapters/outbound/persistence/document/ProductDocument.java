@@ -41,4 +41,6 @@ public class ProductDocument {
   private String csosn;
   private boolean deliveryVisible;
   private String imageKey;
+  private String simplesActivity;
+  private String classTrib;
 }

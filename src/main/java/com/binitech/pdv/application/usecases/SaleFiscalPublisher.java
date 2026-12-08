@@ -150,7 +150,9 @@ public class SaleFiscalPublisher {
         money(item.getUnitPrice()),
         money(item.getSubtotal()),
         money(item.getDiscount()),
-        money(item.getSurcharge()));
+        money(item.getSurcharge()),
+        product == null ? null : product.getClassTrib(),
+        product == null ? null : product.getSimplesActivity());
   }
 
   private static SaleCompletedEvent.Payment toPayment(Payment payment) {

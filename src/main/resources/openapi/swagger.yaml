@@ -1592,6 +1592,14 @@ components:
           type: string
           pattern: '^\d{3}$'
           description: CSOSN do ICMS (Simples Nacional/MEI), usado na NFC-e
+        classTrib:
+          type: string
+          pattern: '^\d{6}$'
+          description: Classificação tributária do IBS e da CBS (cClassTrib); vazio usa o padrão da loja no fiscal
+        simplesActivity:
+          type: string
+          pattern: '^(01|02|03|04|90)$'
+          description: Código de atividade do Simples Nacional (cAtivSN, NT 2026.005); vazio usa o padrão da loja no fiscal
         deliveryVisible:
           type: boolean
           description: Mostra o produto no cardápio do delivery
@@ -1648,6 +1656,14 @@ components:
           type: string
           pattern: '^\d{3}$'
           description: CSOSN do ICMS (Simples Nacional/MEI), usado na NFC-e
+        classTrib:
+          type: string
+          pattern: '^\d{6}$'
+          description: Classificação tributária do IBS e da CBS (cClassTrib); vazio usa o padrão da loja no fiscal
+        simplesActivity:
+          type: string
+          pattern: '^(01|02|03|04|90)$'
+          description: Código de atividade do Simples Nacional (cAtivSN, NT 2026.005); vazio usa o padrão da loja no fiscal
         active:
           type: boolean
         deliveryVisible:

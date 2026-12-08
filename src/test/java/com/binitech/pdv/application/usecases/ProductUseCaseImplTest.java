@@ -99,6 +99,8 @@ class ProductUseCaseImplTest {
       Product existing = createProduct("p1", "111", "user1", "tenant1");
       Product updated = createProduct(null, "111", null, null);
       updated.setDescription("Atualizado");
+      updated.setClassTrib("200003");
+      updated.setSimplesActivity("02");
 
       when(productRepository.findById("p1")).thenReturn(Optional.of(existing));
       when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -107,6 +109,8 @@ class ProductUseCaseImplTest {
           productUseCase.updateProduct("p1", updated, "user1", "tenant1", Role.OPERATOR, null);
 
       assertEquals("Atualizado", result.getDescription());
+      assertEquals("200003", result.getClassTrib());
+      assertEquals("02", result.getSimplesActivity());
     }
 
     @Test

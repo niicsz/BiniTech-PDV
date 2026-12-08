@@ -134,6 +134,8 @@ public class ProductUseCaseImpl implements ProductUseCasePort {
     existing.setNcm(product.getNcm());
     existing.setCfop(product.getCfop());
     existing.setCsosn(product.getCsosn());
+    existing.setClassTrib(product.getClassTrib());
+    existing.setSimplesActivity(product.getSimplesActivity());
     existing.setDeliveryVisible(product.isDeliveryVisible());
     if (Boolean.TRUE.equals(activeOverride) && !existing.isActive()) {
       ensureProductSlot(tenantId);

@@ -25,7 +25,9 @@ public record SaleCompletedEvent(
       BigDecimal unitPrice,
       BigDecimal total,
       BigDecimal discount,
-      BigDecimal surcharge) {}
+      BigDecimal surcharge,
+      String classTrib,
+      String simplesActivity) {}
 
   public record Payment(String method, BigDecimal amount) {}
 }

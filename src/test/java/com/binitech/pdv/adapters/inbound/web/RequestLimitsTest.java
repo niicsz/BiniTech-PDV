@@ -39,6 +39,15 @@ class RequestLimitsTest {
   }
 
   @Test
+  @DisplayName("cClassTrib com 6 dígitos e cAtivSN só com os códigos da NT 2026.005")
+  void simplesFields() {
+    assertTrue(validator.validate(product().classTrib("200003").simplesActivity("90")).isEmpty());
+    assertFalse(validator.validate(product().classTrib("20003")).isEmpty());
+    assertFalse(validator.validate(product().classTrib("20000a")).isEmpty());
+    assertFalse(validator.validate(product().simplesActivity("05")).isEmpty());
+  }
+
+  @Test
   @DisplayName("Venda recusa lista de itens enorme, quantidade absurda e nome de cliente gigante")
   void saleLimits() {
     PaymentDTO payment = new PaymentDTO().method(PaymentMethodEnum.CASH).amount(10.0);
