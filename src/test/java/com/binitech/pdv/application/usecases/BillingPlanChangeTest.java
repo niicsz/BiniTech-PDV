@@ -205,6 +205,49 @@ class BillingPlanChangeTest {
   }
 
   @Test
+  @DisplayName("Pix pago adiantado vale pelos dias restantes e pelo mês já pago")
+  void prepaidPixCountsRemainingAndPrepaidDays() {
+    Subscription subscription = paidMonthlyCard(1);
+    LocalDate today = LocalDate.now(ZoneId.systemDefault());
+    subscription.setAsaasSubscriptionId(null);
+    subscription.setBillingType("PIX");
+    subscription.setCurrentPeriodStart(today.plusDays(10));
+    subscription.setCurrentPeriodEnd(today.plusDays(40));
+    subscription.setLastPaymentDate(today);
+    long yearDays = ChronoUnit.DAYS.between(today, today.plusYears(1));
+    long credit =
+        new BigDecimal("132.00")
+            .multiply(BigDecimal.valueOf(yearDays))
+            .divide(new BigDecimal("990"), 0, RoundingMode.FLOOR)
+            .longValue();
+
+    billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1", null);
+
+    assertEquals(48, credit);
+    assertEquals(today.plusYears(1).plusDays(credit), subscription.getCurrentPeriodEnd());
+    verify(asaas).updateNextDueDate("sub_2", today.plusYears(1).plusDays(credit));
+    verify(asaas, never()).cancelSubscription(anyString());
+  }
+
+  @Test
+  @DisplayName("Período estendido por crédito anterior vale pelos dias que sobram")
+  void extendedPeriodCountsAllRemainingDays() {
+    Subscription subscription = paidMonthlyCard(1);
+    LocalDate today = LocalDate.now(ZoneId.systemDefault());
+    subscription.setCurrentPeriodEnd(today.plusDays(59));
+    long yearDays = ChronoUnit.DAYS.between(today, today.plusYears(1));
+    long credit =
+        new BigDecimal("194.70")
+            .multiply(BigDecimal.valueOf(yearDays))
+            .divide(new BigDecimal("990"), 0, RoundingMode.FLOOR)
+            .longValue();
+
+    billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1", null);
+
+    assertEquals(today.plusYears(1).plusDays(credit), subscription.getCurrentPeriodEnd());
+  }
+
+  @Test
   @DisplayName("Assinatura ativa sem pagamento do período atual não gera crédito")
   void noCreditWithoutPaymentForCurrentPeriod() {
     Subscription subscription = paidMonthlyCard(1);

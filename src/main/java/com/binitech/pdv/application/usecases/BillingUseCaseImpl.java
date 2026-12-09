@@ -1089,29 +1089,28 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
         .filter(s -> s.getStatus() == SubscriptionStatus.ACTIVE)
         .filter(s -> s.getCurrentPeriodStart() != null && s.getCurrentPeriodEnd() != null)
         .filter(s -> s.getCurrentPeriodEnd().isAfter(today))
-        .filter(BillingUseCaseImpl::paidForCurrentPeriod)
         .map(
             s -> {
-              long periodDays =
-                  ChronoUnit.DAYS.between(s.getCurrentPeriodStart(), s.getCurrentPeriodEnd());
-              if (periodDays <= 0) {
+              BillingCycle cycle = BillingCycle.orMonthly(s.getCycle());
+              LocalDate start = s.getCurrentPeriodStart();
+              long cycleDays = ChronoUnit.DAYS.between(start, cycle.periodEnd(start));
+              if (!paidForCurrentPeriod(s, cycleDays)) {
                 return BigDecimal.ZERO;
               }
-              long unusedDays =
-                  Math.min(periodDays, ChronoUnit.DAYS.between(today, s.getCurrentPeriodEnd()));
+              long unusedDays = ChronoUnit.DAYS.between(today, s.getCurrentPeriodEnd());
               String plan = hasText(s.getPlanTier()) ? s.getPlanTier() : tenant.getPlanId();
-              return PlanConfig.amount(plan, tenant.getExtraUsers(), s.getCycle())
+              return PlanConfig.amount(plan, tenant.getExtraUsers(), cycle)
                   .multiply(BigDecimal.valueOf(unusedDays))
-                  .divide(BigDecimal.valueOf(periodDays), 2, RoundingMode.HALF_UP);
+                  .divide(BigDecimal.valueOf(cycleDays), 2, RoundingMode.HALF_UP);
             })
         .orElse(BigDecimal.ZERO);
   }
 
-  private static boolean paidForCurrentPeriod(Subscription subscription) {
+  private static boolean paidForCurrentPeriod(Subscription subscription, long cycleDays) {
     LocalDate lastPayment = subscription.getLastPaymentDate();
     return lastPayment != null
         && !lastPayment.isBefore(
-            subscription.getCurrentPeriodStart().minusDays(MAX_DUE_DATE_AHEAD_DAYS));
+            subscription.getCurrentPeriodStart().minusDays(cycleDays + MAX_DUE_DATE_AHEAD_DAYS));
   }
 
   private Subscription creditUnusedValue(
