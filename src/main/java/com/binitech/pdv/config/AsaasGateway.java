@@ -5,6 +5,7 @@ import com.binitech.pdv.utils.enums.BillingCycle;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -165,6 +166,27 @@ public class AsaasGateway {
     }
   }
 
+  public void updateNextDueDate(String subscriptionId, LocalDate nextDueDate) {
+    try {
+      client
+          .post()
+          .uri("/subscriptions/{id}", subscriptionId)
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(new NextDueDateUpdate(nextDueDate.toString()))
+          .retrieve()
+          .toBodilessEntity();
+    } catch (RestClientResponseException e) {
+      throw new AsaasException(
+          "Asaas recusou a nova data de cobrança da assinatura: HTTP "
+              + e.getStatusCode().value()
+              + " "
+              + truncate(e.getResponseBodyAsString()),
+          e);
+    } catch (RestClientException e) {
+      throw new AsaasException("Falha ao mudar a data de cobrança da assinatura no Asaas", e);
+    }
+  }
+
   public String findActiveSubscriptionId(String customerId) {
     try {
       Page<IdOnly> page =
@@ -245,6 +267,8 @@ public class AsaasGateway {
   record Page<T>(List<T> data) {}
 
   record IdOnly(String id) {}
+
+  record NextDueDateUpdate(String nextDueDate) {}
 
   record PaymentSummary(String id, String invoiceUrl) {}
 }
