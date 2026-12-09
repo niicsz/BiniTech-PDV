@@ -32,6 +32,10 @@ import com.binitech.pdv.utils.enums.Role;
 import com.binitech.pdv.utils.enums.SubscriptionStatus;
 import com.binitech.pdv.utils.enums.TenantStatus;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -148,6 +152,79 @@ class BillingPlanChangeTest {
     assertEquals("sub_2", saved.getValue().getAsaasSubscriptionId());
     assertEquals("pro", saved.getValue().getPlanTier());
     verify(asaas).cancelSubscription("sub_1");
+  }
+
+  private Subscription paidMonthlyCard(int daysUsed) {
+    LocalDate today = LocalDate.now(ZoneId.systemDefault());
+    Subscription subscription = new Subscription();
+    subscription.setTenantId("t1");
+    subscription.setPlanTier("starter");
+    subscription.setAsaasSubscriptionId("sub_1");
+    subscription.setBillingType("CREDIT_CARD");
+    subscription.setStatus(SubscriptionStatus.ACTIVE);
+    subscription.setCycle(BillingCycle.MONTHLY);
+    subscription.setCurrentPeriodStart(today.minusDays(daysUsed));
+    subscription.setCurrentPeriodEnd(today.minusDays(daysUsed).plusDays(30));
+    when(subscriptions.findByTenantId("t1")).thenReturn(Optional.of(subscription));
+    when(subscriptions.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(checkouts.findBillingType("chk_1")).thenReturn(Optional.empty());
+    when(checkouts.findPlanChange("chk_1"))
+        .thenReturn(Optional.of(new PlanChange("t1", "starter", 0, BillingCycle.YEARLY)));
+    when(checkouts.markPaid("chk_1")).thenReturn(true);
+    return subscription;
+  }
+
+  @Test
+  @DisplayName("Troca do mensal para o anual vira dias a mais no anual pelo valor não usado")
+  void monthlyToYearlyCreditsUnusedValue() {
+    Subscription subscription = paidMonthlyCard(1);
+    LocalDate today = LocalDate.now(ZoneId.systemDefault());
+    long yearDays = ChronoUnit.DAYS.between(today, today.plusYears(1));
+    long credit =
+        new BigDecimal("95.70")
+            .multiply(BigDecimal.valueOf(yearDays))
+            .divide(new BigDecimal("990"), 0, RoundingMode.FLOOR)
+            .longValue();
+    LocalDate expectedEnd = today.plusYears(1).plusDays(credit);
+
+    billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1", null);
+
+    assertEquals(35, credit);
+    assertEquals(BillingCycle.YEARLY, subscription.getCycle());
+    assertEquals("sub_2", subscription.getAsaasSubscriptionId());
+    assertEquals(today, subscription.getCurrentPeriodStart());
+    assertEquals(expectedEnd, subscription.getCurrentPeriodEnd());
+    assertEquals(expectedEnd, subscription.getNextBillingDate());
+    verify(asaas).updateNextDueDate("sub_2", expectedEnd);
+    verify(asaas).cancelSubscription("sub_1");
+  }
+
+  @Test
+  @DisplayName("Se o Asaas recusar a nova data, a troca vale sem o crédito")
+  void creditSkippedWhenAsaasRefusesDate() {
+    Subscription subscription = paidMonthlyCard(1);
+    LocalDate today = LocalDate.now(ZoneId.systemDefault());
+    doThrow(new AsaasException("HTTP 400", null)).when(asaas).updateNextDueDate(eq("sub_2"), any());
+
+    billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1", null);
+
+    assertEquals(BillingCycle.YEARLY, tenant.getBillingCycle());
+    assertEquals(today.plusYears(1), subscription.getCurrentPeriodEnd());
+    assertEquals(today.plusYears(1), subscription.getNextBillingDate());
+    verify(asaas).cancelSubscription("sub_1");
+  }
+
+  @Test
+  @DisplayName("Período já vencido ou assinatura em atraso não gera crédito")
+  void noCreditWithoutPaidDaysLeft() {
+    Subscription subscription = paidMonthlyCard(30);
+    subscription.setStatus(SubscriptionStatus.PAST_DUE);
+
+    billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1", null);
+
+    assertEquals(
+        LocalDate.now(ZoneId.systemDefault()).plusYears(1), subscription.getCurrentPeriodEnd());
+    verify(asaas, never()).updateNextDueDate(anyString(), any());
   }
 
   @Test
