@@ -1089,6 +1089,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
         .filter(s -> s.getStatus() == SubscriptionStatus.ACTIVE)
         .filter(s -> s.getCurrentPeriodStart() != null && s.getCurrentPeriodEnd() != null)
         .filter(s -> s.getCurrentPeriodEnd().isAfter(today))
+        .filter(BillingUseCaseImpl::paidForCurrentPeriod)
         .map(
             s -> {
               long periodDays =
@@ -1104,6 +1105,13 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
                   .divide(BigDecimal.valueOf(periodDays), 2, RoundingMode.HALF_UP);
             })
         .orElse(BigDecimal.ZERO);
+  }
+
+  private static boolean paidForCurrentPeriod(Subscription subscription) {
+    LocalDate lastPayment = subscription.getLastPaymentDate();
+    return lastPayment != null
+        && !lastPayment.isBefore(
+            subscription.getCurrentPeriodStart().minusDays(MAX_DUE_DATE_AHEAD_DAYS));
   }
 
   private Subscription creditUnusedValue(
@@ -1131,21 +1139,26 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     if (creditDays <= 0) {
       return subscription;
     }
-    LocalDate extendedEnd = subscription.getCurrentPeriodEnd().plusDays(creditDays);
+    LocalDate originalEnd = subscription.getCurrentPeriodEnd();
+    LocalDate originalNextBilling = subscription.getNextBillingDate();
+    LocalDate extendedEnd = originalEnd.plusDays(creditDays);
+    subscription.setCurrentPeriodEnd(extendedEnd);
+    subscription.setNextBillingDate(extendedEnd);
+    subscription.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
+    Subscription saved = subscriptionRepository.save(subscription);
     try {
       asaasGateway.updateNextDueDate(asaasSubscriptionId, extendedEnd);
     } catch (AsaasException e) {
       log.error(
           "Crédito do período anterior não aplicado; o Asaas recusou a nova data: tenantId={} subscriptionId={} error={}",
-          LogSanitizer.maskId(subscription.getTenantId()),
+          LogSanitizer.maskId(saved.getTenantId()),
           LogSanitizer.maskId(asaasSubscriptionId),
           e.getMessage());
-      return subscription;
+      saved.setCurrentPeriodEnd(originalEnd);
+      saved.setNextBillingDate(originalNextBilling);
+      saved.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
+      return subscriptionRepository.save(saved);
     }
-    subscription.setCurrentPeriodEnd(extendedEnd);
-    subscription.setNextBillingDate(extendedEnd);
-    subscription.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
-    Subscription saved = subscriptionRepository.save(subscription);
     if (log.isInfoEnabled()) {
       log.info(
           "Crédito do período anterior aplicado: tenantId={} valor={} dias={} novoFim={}",

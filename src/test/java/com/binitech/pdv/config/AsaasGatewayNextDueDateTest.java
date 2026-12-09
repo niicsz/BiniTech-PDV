@@ -67,11 +67,10 @@ class AsaasGatewayNextDueDateTest {
   @DisplayName("Recusa do Asaas vira AsaasException com o status")
   void refusalBecomesAsaasException() throws IOException {
     AsaasGateway gateway = gatewayAnswering(400, "{\"errors\":[{\"code\":\"invalid\"}]}");
+    LocalDate nextDueDate = LocalDate.of(2028, 1, 13);
 
     AsaasException e =
-        assertThrows(
-            AsaasException.class,
-            () -> gateway.updateNextDueDate("sub_2", LocalDate.of(2028, 1, 13)));
+        assertThrows(AsaasException.class, () -> gateway.updateNextDueDate("sub_2", nextDueDate));
 
     assertTrue(e.getMessage().contains("HTTP 400"));
   }

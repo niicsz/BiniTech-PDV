@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -165,6 +167,7 @@ class BillingPlanChangeTest {
     subscription.setCycle(BillingCycle.MONTHLY);
     subscription.setCurrentPeriodStart(today.minusDays(daysUsed));
     subscription.setCurrentPeriodEnd(today.minusDays(daysUsed).plusDays(30));
+    subscription.setLastPaymentDate(today.minusDays(daysUsed));
     when(subscriptions.findByTenantId("t1")).thenReturn(Optional.of(subscription));
     when(subscriptions.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(checkouts.findBillingType("chk_1")).thenReturn(Optional.empty());
@@ -195,8 +198,23 @@ class BillingPlanChangeTest {
     assertEquals(today, subscription.getCurrentPeriodStart());
     assertEquals(expectedEnd, subscription.getCurrentPeriodEnd());
     assertEquals(expectedEnd, subscription.getNextBillingDate());
-    verify(asaas).updateNextDueDate("sub_2", expectedEnd);
+    InOrder order = inOrder(subscriptions, asaas);
+    order.verify(subscriptions, atLeastOnce()).save(subscription);
+    order.verify(asaas).updateNextDueDate("sub_2", expectedEnd);
     verify(asaas).cancelSubscription("sub_1");
+  }
+
+  @Test
+  @DisplayName("Assinatura ativa sem pagamento do período atual não gera crédito")
+  void noCreditWithoutPaymentForCurrentPeriod() {
+    Subscription subscription = paidMonthlyCard(1);
+    subscription.setLastPaymentDate(null);
+
+    billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1", null);
+
+    assertEquals(
+        LocalDate.now(ZoneId.systemDefault()).plusYears(1), subscription.getCurrentPeriodEnd());
+    verify(asaas, never()).updateNextDueDate(anyString(), any());
   }
 
   @Test
