@@ -218,6 +218,22 @@ class BillingPlanChangeTest {
   }
 
   @Test
+  @DisplayName("Aviso do mesmo checkout que perde o markPaid não credita nem muda o Asaas")
+  void concurrentWebhookLosingMarkPaidDoesNotCredit() {
+    Subscription subscription = paidMonthlyCard(1);
+    LocalDate originalEnd = subscription.getCurrentPeriodEnd();
+    when(checkouts.markPaid("chk_1")).thenReturn(false);
+
+    billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1", null);
+
+    assertEquals(originalEnd, subscription.getCurrentPeriodEnd());
+    assertEquals("sub_1", subscription.getAsaasSubscriptionId());
+    verify(subscriptions, never()).save(any());
+    verify(asaas, never()).updateNextDueDate(anyString(), any());
+    verify(asaas, never()).cancelSubscription(anyString());
+  }
+
+  @Test
   @DisplayName("Se o Asaas recusar a nova data, a troca vale sem o crédito")
   void creditSkippedWhenAsaasRefusesDate() {
     Subscription subscription = paidMonthlyCard(1);
