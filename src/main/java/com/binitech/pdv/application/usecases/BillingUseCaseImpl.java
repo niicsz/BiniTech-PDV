@@ -494,7 +494,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
             : Optional.ofNullable(checkoutSessionId)
                 .flatMap(checkoutSessionRepository::findTenantId)
                 .orElse(null);
-    return activateCardSubscription(asaasSubscriptionId, asaasCustomerId, tenantId, null);
+    return activateCardSubscription(asaasSubscriptionId, asaasCustomerId, tenantId, null, null);
   }
 
   private boolean isPixCheckout(String checkoutSessionId) {
@@ -580,14 +580,16 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   @Override
   public Optional<Subscription> activateFromCheckout(
       String asaasSubscriptionId, String asaasCustomerId, String externalReference) {
-    return activateCardSubscription(asaasSubscriptionId, asaasCustomerId, externalReference, null);
+    return activateCardSubscription(
+        asaasSubscriptionId, asaasCustomerId, externalReference, null, null);
   }
 
   private Optional<Subscription> activateCardSubscription(
       String asaasSubscriptionId,
       String asaasCustomerId,
       String externalReference,
-      BillingCycle paidCycle) {
+      BillingCycle paidCycle,
+      LocalDate creditedPeriodEnd) {
     if (!hasText(externalReference)) {
       log.warn("Checkout pago sem tenant identificável; ativação ignorada.");
       return Optional.empty();
@@ -607,6 +609,10 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     LocalDate today = LocalDate.now(ZoneId.systemDefault());
     LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
     Subscription subscription = createSubscription(tenant.getId(), planTier, cycle);
+    if (creditedPeriodEnd != null) {
+      subscription.setCurrentPeriodEnd(creditedPeriodEnd);
+      subscription.setNextBillingDate(creditedPeriodEnd);
+    }
     if (hasText(asaasSubscriptionId)) {
       subscription.setAsaasSubscriptionId(asaasSubscriptionId);
     }
@@ -1057,11 +1063,23 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     tenant.setBillingCycle(change.cycle());
     tenant.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
     tenantRepository.save(tenant);
-    Optional<Subscription> activated =
-        activateCardSubscription(newAsaasSubscriptionId, customerId, tenant.getId(), change.cycle())
-            .map(
-                subscription ->
-                    creditUnusedValue(subscription, unusedValue, change, newAsaasSubscriptionId));
+    LocalDate creditedEnd = moveDueDateForCredit(unusedValue, change, newAsaasSubscriptionId);
+    Optional<Subscription> activated;
+    try {
+      activated =
+          activateCardSubscription(
+              newAsaasSubscriptionId, customerId, tenant.getId(), change.cycle(), creditedEnd);
+    } catch (RuntimeException e) {
+      undoCreditDueDate(creditedEnd, change, newAsaasSubscriptionId);
+      throw e;
+    }
+    if (creditedEnd != null && log.isInfoEnabled()) {
+      log.info(
+          "Crédito do período anterior aplicado: tenantId={} valor={} novoFim={}",
+          LogSanitizer.maskId(tenant.getId()),
+          unusedValue,
+          creditedEnd);
+    }
     if (hasText(oldAsaasSubscriptionId)) {
       try {
         asaasGateway.cancelSubscription(oldAsaasSubscriptionId);
@@ -1113,60 +1131,57 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
             subscription.getCurrentPeriodStart().minusDays(cycleDays + MAX_DUE_DATE_AHEAD_DAYS));
   }
 
-  private Subscription creditUnusedValue(
-      Subscription subscription,
-      BigDecimal unusedValue,
-      PlanChange change,
-      String asaasSubscriptionId) {
-    if (unusedValue.signum() <= 0
-        || subscription.getCurrentPeriodStart() == null
-        || subscription.getCurrentPeriodEnd() == null) {
-      return subscription;
+  private LocalDate moveDueDateForCredit(
+      BigDecimal unusedValue, PlanChange change, String asaasSubscriptionId) {
+    if (unusedValue.signum() <= 0) {
+      return null;
     }
-    BigDecimal newAmount = PlanConfig.amount(change.planId(), change.extraUsers(), change.cycle());
-    long newPeriodDays =
-        ChronoUnit.DAYS.between(
-            subscription.getCurrentPeriodStart(), subscription.getCurrentPeriodEnd());
-    if (newAmount.signum() <= 0 || newPeriodDays <= 0) {
-      return subscription;
+    BillingCycle cycle = BillingCycle.orMonthly(change.cycle());
+    LocalDate today = LocalDate.now(ZoneId.systemDefault());
+    LocalDate periodEnd = cycle.periodEnd(today);
+    BigDecimal newAmount = PlanConfig.amount(change.planId(), change.extraUsers(), cycle);
+    if (newAmount.signum() <= 0) {
+      return null;
     }
     long creditDays =
         unusedValue
-            .multiply(BigDecimal.valueOf(newPeriodDays))
+            .multiply(BigDecimal.valueOf(ChronoUnit.DAYS.between(today, periodEnd)))
             .divide(newAmount, 0, RoundingMode.FLOOR)
             .longValue();
     if (creditDays <= 0) {
-      return subscription;
+      return null;
     }
-    LocalDate originalEnd = subscription.getCurrentPeriodEnd();
-    LocalDate originalNextBilling = subscription.getNextBillingDate();
-    LocalDate extendedEnd = originalEnd.plusDays(creditDays);
-    subscription.setCurrentPeriodEnd(extendedEnd);
-    subscription.setNextBillingDate(extendedEnd);
-    subscription.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
-    Subscription saved = subscriptionRepository.save(subscription);
+    LocalDate creditedEnd = periodEnd.plusDays(creditDays);
     try {
-      asaasGateway.updateNextDueDate(asaasSubscriptionId, extendedEnd);
+      asaasGateway.updateNextDueDate(asaasSubscriptionId, creditedEnd);
+      return creditedEnd;
     } catch (AsaasException e) {
       log.error(
           "Crédito do período anterior não aplicado; o Asaas recusou a nova data: tenantId={} subscriptionId={} error={}",
-          LogSanitizer.maskId(saved.getTenantId()),
+          LogSanitizer.maskId(change.tenantId()),
           LogSanitizer.maskId(asaasSubscriptionId),
           e.getMessage());
-      saved.setCurrentPeriodEnd(originalEnd);
-      saved.setNextBillingDate(originalNextBilling);
-      saved.setUpdatedAt(LocalDateTime.now(ZoneId.systemDefault()));
-      return subscriptionRepository.save(saved);
+      return null;
     }
-    if (log.isInfoEnabled()) {
-      log.info(
-          "Crédito do período anterior aplicado: tenantId={} valor={} dias={} novoFim={}",
-          LogSanitizer.maskId(saved.getTenantId()),
-          unusedValue,
-          creditDays,
-          extendedEnd);
+  }
+
+  private void undoCreditDueDate(
+      LocalDate creditedEnd, PlanChange change, String asaasSubscriptionId) {
+    if (creditedEnd == null) {
+      return;
     }
-    return saved;
+    LocalDate originalDue =
+        BillingCycle.orMonthly(change.cycle()).nextDue(LocalDate.now(ZoneId.systemDefault()));
+    try {
+      asaasGateway.updateNextDueDate(asaasSubscriptionId, originalDue);
+    } catch (AsaasException e) {
+      log.error(
+          "Troca não gravada e a data do crédito ficou no Asaas: tenantId={} subscriptionId={} data={} error={}",
+          LogSanitizer.maskId(change.tenantId()),
+          LogSanitizer.maskId(asaasSubscriptionId),
+          creditedEnd,
+          e.getMessage());
+    }
   }
 
   private Optional<Subscription> recurringCardSubscription(String tenantId) {

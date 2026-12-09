@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
@@ -37,6 +38,8 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -198,10 +201,49 @@ class BillingPlanChangeTest {
     assertEquals(today, subscription.getCurrentPeriodStart());
     assertEquals(expectedEnd, subscription.getCurrentPeriodEnd());
     assertEquals(expectedEnd, subscription.getNextBillingDate());
-    InOrder order = inOrder(subscriptions, asaas);
-    order.verify(subscriptions, atLeastOnce()).save(subscription);
+    InOrder order = inOrder(asaas, subscriptions);
     order.verify(asaas).updateNextDueDate("sub_2", expectedEnd);
+    order.verify(subscriptions, atLeastOnce()).save(subscription);
     verify(asaas).cancelSubscription("sub_1");
+  }
+
+  @Test
+  @DisplayName("A assinatura nova nunca é gravada sem a extensão do crédito")
+  void newSubscriptionIsWrittenOnlyWithCredit() {
+    Subscription subscription = paidMonthlyCard(1);
+    List<String> writes = new ArrayList<>();
+    when(subscriptions.save(any()))
+        .thenAnswer(
+            inv -> {
+              Subscription s = inv.getArgument(0);
+              writes.add(s.getAsaasSubscriptionId() + "|" + s.getCurrentPeriodEnd());
+              return s;
+            });
+
+    billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1", null);
+
+    LocalDate creditedEnd = subscription.getCurrentPeriodEnd();
+    assertTrue(creditedEnd.isAfter(LocalDate.now(ZoneId.systemDefault()).plusYears(1)));
+    assertEquals(
+        List.of("sub_2|" + creditedEnd),
+        writes.stream().filter(w -> w.startsWith("sub_2|")).toList());
+  }
+
+  @Test
+  @DisplayName("Se a gravação falhar depois de mover a data, o Asaas volta para a data normal")
+  void failedSaveRestoresAsaasDueDate() {
+    paidMonthlyCard(1);
+    LocalDate today = LocalDate.now(ZoneId.systemDefault());
+    when(subscriptions.save(any())).thenThrow(new IllegalStateException("mongo fora"));
+
+    assertThrows(
+        IllegalStateException.class,
+        () -> billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1", null));
+
+    InOrder order = inOrder(asaas);
+    order.verify(asaas).updateNextDueDate(eq("sub_2"), argThat(d -> d.isAfter(today.plusYears(1))));
+    order.verify(asaas).updateNextDueDate("sub_2", today.plusYears(1));
+    verify(asaas, never()).cancelSubscription(anyString());
   }
 
   @Test
