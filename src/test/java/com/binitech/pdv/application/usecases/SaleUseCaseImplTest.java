@@ -78,6 +78,28 @@ class SaleUseCaseImplTest {
   class CreateSaleTests {
 
     @Test
+    @DisplayName("CPF ou CNPJ do cliente fica só com letras e números, em maiúsculas")
+    void createSale_keepsAlphanumericCustomerDocument() {
+      Product product = createProduct("p1", "tenant1", true, 10);
+      when(productRepository.findById("p1")).thenReturn(Optional.of(product));
+      when(productRepository.decreaseStock("p1", "tenant1", 1)).thenReturn(true);
+      when(saleRepository.save(any(Sale.class))).thenAnswer(inv -> inv.getArgument(0));
+
+      Sale cnpj = createValidSale("p1", 1);
+      cnpj.setCustomerCpf("12.abc.345/01de-35");
+      assertEquals(
+          "12ABC34501DE35", saleUseCase.createSale(cnpj, "user1", "tenant1").getCustomerCpf());
+
+      Sale cpf = createValidSale("p1", 1);
+      cpf.setCustomerCpf("529.982.247-25");
+      assertEquals("52998224725", saleUseCase.createSale(cpf, "user1", "tenant1").getCustomerCpf());
+
+      Sale blank = createValidSale("p1", 1);
+      blank.setCustomerCpf(" ./- ");
+      assertNull(saleUseCase.createSale(blank, "user1", "tenant1").getCustomerCpf());
+    }
+
+    @Test
     @DisplayName("Deve criar venda com sucesso e diminuir estoque")
     void createSale_withValidData_shouldSucceed() {
       Product product = createProduct("p1", "tenant1", true, 10);

@@ -29,6 +29,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -110,7 +111,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     sale.setUserId(userId);
     sale.setTenantId(tenantId);
     sale.setTimestamp(LocalDateTime.now(ZoneId.systemDefault()));
-    sale.setCustomerCpf(digitsOrNull(sale.getCustomerCpf()));
+    sale.setCustomerCpf(documentOrNull(sale.getCustomerCpf()));
     sale.setFiscalPending(fiscalPublisher != null);
     sale.setCashSessionId(openCashSessionId(tenantId, userId));
 
@@ -228,12 +229,12 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     return cashSessions.findOpen(tenantId, userId).map(CashSession::getId).orElse(null);
   }
 
-  private static String digitsOrNull(String value) {
+  private static String documentOrNull(String value) {
     if (value == null) {
       return null;
     }
-    String digits = value.replaceAll("\\D", "");
-    return digits.isEmpty() ? null : digits;
+    String document = value.toUpperCase(Locale.ROOT).replaceAll("[^0-9A-Z]", "");
+    return document.isEmpty() ? null : document;
   }
 
   private Map<String, Product> loadProductsForSale(List<SaleItem> items) {

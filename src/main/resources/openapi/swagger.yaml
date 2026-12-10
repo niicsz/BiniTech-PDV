@@ -1850,7 +1850,7 @@ components:
           maxLength: 20
         customerCpf:
           type: string
-          description: CPF do consumidor para a NFC-e (opcional)
+          description: CPF ou CNPJ (inclusive alfanumérico) do consumidor para a NFC-e (opcional), sem pontuação
           maxLength: 14
         skipStockValidation:
           type: boolean
