@@ -12,7 +12,7 @@ COPY src/ src/
 
 RUN ./mvnw package -DskipTests -B
 
-FROM eclipse-temurin:25-jre AS runtime
+FROM eclipse-temurin:25-jre AS runtime-base
 
 WORKDIR /app
 
@@ -24,11 +24,6 @@ RUN rm -rf /var/lib/apt/lists/* && \
     rm -rf /var/lib/apt/lists/*
 
 RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
-
-COPY --from=backend-build /app/target/*.jar app.jar
-
-RUN chown appuser:appgroup app.jar
-USER appuser
 
 ENV PORT=8080
 
@@ -42,3 +37,13 @@ ENTRYPOINT ["java", \
   "-Djavax.net.ssl.trustStorePassword=changeit", \
   "-Djdk.tls.client.protocols=TLSv1.2,TLSv1.3", \
   "-jar", "app.jar"]
+
+FROM runtime-base AS prebuilt
+
+COPY --chown=appuser:appgroup docker-jar/app.jar app.jar
+USER appuser
+
+FROM runtime-base AS runtime
+
+COPY --from=backend-build --chown=appuser:appgroup /app/target/*.jar app.jar
+USER appuser

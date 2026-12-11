@@ -27,10 +27,29 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Cache do Maven Wrapper
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Build & run tests
         run: |
           chmod +x mvnw
           ./mvnw verify -B
+
+      - name: Separar o jar testado
+        run: |
+          mkdir -p docker-jar
+          cp target/*.jar docker-jar/app.jar
+
+      - name: Upload do jar
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882
+        with:
+          name: app-jar
+          path: docker-jar/app.jar
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Upload test reports
         if: always()
@@ -42,21 +61,15 @@ jobs:
   dependency-scan:
     name: Trivy Dependency Scan
     runs-on: ubuntu-latest
+    needs: [backend]
     permissions:
       contents: read
     steps:
-      - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@8df1039502a15bceb9433410b1a100fbe190c53b
+      - name: Baixar o jar testado
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-
-      - name: Package application
-        run: chmod +x mvnw && ./mvnw package -DskipTests -B
+          name: app-jar
+          path: docker-jar
 
       - name: Scan dependencies with Trivy
         run: |
@@ -64,7 +77,7 @@ jobs:
             -v "$PWD:/work:ro" \
             -w /work \
             aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
-            rootfs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 target/
+            rootfs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 docker-jar/
 
   docker:
     name: Docker Build
@@ -77,6 +90,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
+      - name: Baixar o jar testado
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: app-jar
+          path: docker-jar
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2
 
@@ -84,6 +103,7 @@ jobs:
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
         with:
           context: .
+          target: prebuilt
           push: false
           tags: binitech-pdv:${{ github.sha }}
           cache-from: type=gha
