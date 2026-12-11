@@ -1,6 +1,7 @@
 package com.binitech.pdv.application.ports.inbound;
 
 import com.binitech.pdv.domain.DeliveryAddress;
+import com.binitech.pdv.domain.DeliveryCoupon;
 import com.binitech.pdv.domain.DeliveryOrder;
 import com.binitech.pdv.domain.DeliveryStore;
 import com.binitech.pdv.domain.PixCharge;
@@ -31,6 +32,14 @@ public interface DeliveryUseCasePort {
 
   PlacedOrder trackOrder(String slug, String orderId);
 
+  List<DeliveryCoupon> listCoupons(String tenantId);
+
+  DeliveryCoupon saveCoupon(String tenantId, String couponId, DeliveryCoupon changes, Role role);
+
+  CouponQuote quoteCoupon(String slug, String code, List<OrderLine> lines);
+
+  record CouponQuote(String code, String description, double subtotal, double discount) {}
+
   record StoreView(Tenant tenant, DeliveryStore store) {}
 
   record PublicStore(
@@ -48,5 +57,6 @@ public interface DeliveryUseCasePort {
       DeliveryPaymentMethod paymentMethod,
       Double changeFor,
       String notes,
-      List<OrderLine> items) {}
+      List<OrderLine> items,
+      String couponCode) {}
 }

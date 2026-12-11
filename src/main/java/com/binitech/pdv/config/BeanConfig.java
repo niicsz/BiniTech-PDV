@@ -22,6 +22,7 @@ import com.binitech.pdv.application.ports.outbound.AdConversionsPort;
 import com.binitech.pdv.application.ports.outbound.AuthenticationGateway;
 import com.binitech.pdv.application.ports.outbound.CashSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.DeliveryCouponRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryOrderRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryStoreRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.EmailServicePort;
@@ -176,6 +177,7 @@ public class BeanConfig {
       ProductRepositoryPort productRepositoryPort,
       SaleUseCasePort saleUseCasePort,
       PixUseCasePort pixUseCasePort,
+      DeliveryCouponRepositoryPort deliveryCouponRepositoryPort,
       @Value("${app.frontend-url:http://localhost:4200}") String frontendUrl) {
     log.info("Configurando DeliveryUseCasePort (delivery {})", deliveryEnabled ? "ativo" : OFF);
     return new DeliveryUseCaseImpl(
@@ -185,7 +187,8 @@ public class BeanConfig {
         tenantRepositoryPort,
         productRepositoryPort,
         saleUseCasePort,
-        pixUseCasePort);
+        pixUseCasePort,
+        deliveryCouponRepositoryPort);
   }
 
   @Bean

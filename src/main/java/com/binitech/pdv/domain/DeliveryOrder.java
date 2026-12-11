@@ -36,6 +36,8 @@ public class DeliveryOrder {
   private DeliveryAddress address;
   private List<DeliveryOrderItem> items;
   private double subtotal;
+  private String couponCode;
+  private double discount;
   private double deliveryFee;
   private double total;
   private DeliveryPaymentMethod paymentMethod;
@@ -67,7 +69,32 @@ public class DeliveryOrder {
   public void recalculate(double fee) {
     this.subtotal = Money.sum(items.stream().map(DeliveryOrderItem::subtotal));
     this.deliveryFee = fulfillment == DeliveryFulfillment.DELIVERY ? Money.round(fee) : 0;
-    this.total = Money.round(subtotal + deliveryFee);
+    this.total = Money.round(subtotal - discount + deliveryFee);
+  }
+
+  public void applyCoupon(String code, double value) {
+    this.couponCode = code;
+    this.discount = Money.round(value);
+  }
+
+  public double productsTotal() {
+    return Money.round(subtotal - discount);
+  }
+
+  public String getCouponCode() {
+    return couponCode;
+  }
+
+  public void setCouponCode(String couponCode) {
+    this.couponCode = couponCode;
+  }
+
+  public double getDiscount() {
+    return discount;
+  }
+
+  public void setDiscount(double discount) {
+    this.discount = discount;
   }
 
   public String getId() {

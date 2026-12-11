@@ -131,6 +131,8 @@ public class DeliveryOrderRepositoryAdapter implements DeliveryOrderRepositoryPo
                         item.notes()))
             .toList());
     document.setSubtotal(order.getSubtotal());
+    document.setCouponCode(order.getCouponCode());
+    document.setDiscount(order.getDiscount());
     document.setDeliveryFee(order.getDeliveryFee());
     document.setTotal(order.getTotal());
     document.setPaymentMethod(order.getPaymentMethod().name());
@@ -177,6 +179,8 @@ public class DeliveryOrderRepositoryAdapter implements DeliveryOrderRepositoryPo
                             item.getNotes()))
                 .toList());
     order.setSubtotal(document.getSubtotal());
+    order.setCouponCode(document.getCouponCode());
+    order.setDiscount(document.getDiscount());
     order.setDeliveryFee(document.getDeliveryFee());
     order.setTotal(document.getTotal());
     order.setPaymentMethod(DeliveryPaymentMethod.valueOf(document.getPaymentMethod()));

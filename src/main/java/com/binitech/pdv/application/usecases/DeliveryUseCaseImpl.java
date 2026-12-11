@@ -3,11 +3,13 @@ package com.binitech.pdv.application.usecases;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort;
 import com.binitech.pdv.application.ports.inbound.PixUseCasePort;
 import com.binitech.pdv.application.ports.inbound.SaleUseCasePort;
+import com.binitech.pdv.application.ports.outbound.DeliveryCouponRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryOrderRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryStoreRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.domain.DeliveryAddress;
+import com.binitech.pdv.domain.DeliveryCoupon;
 import com.binitech.pdv.domain.DeliveryOrder;
 import com.binitech.pdv.domain.DeliveryOrderItem;
 import com.binitech.pdv.domain.DeliveryStore;
@@ -33,6 +35,8 @@ import com.binitech.pdv.utils.enums.TenantStatus;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -51,6 +55,7 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
   private static final Set<Role> MANAGERS =
       EnumSet.of(Role.SUPER_ADMIN, Role.ADMIN, Role.TENANT_ADMIN);
   private static final int ORDER_LIST_LIMIT = 200;
+  private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Sao_Paulo");
   private static final int MAX_QUANTITY = 99;
   private static final int MAX_LINES = 50;
   private static final String UNAVAILABLE = "Delivery indisponível.";
@@ -64,6 +69,7 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
   private final PixUseCasePort pix;
   private final String frontendUrl;
   private final Clock clock;
+  private final DeliveryCouponRepositoryPort coupons;
 
   public record Options(boolean featureEnabled, String frontendUrl, Clock clock) {}
 
@@ -75,6 +81,19 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
       ProductRepositoryPort products,
       SaleUseCasePort sales,
       PixUseCasePort pix) {
+    this(options, stores, orders, tenants, products, sales, pix, null);
+  }
+
+  public DeliveryUseCaseImpl(
+      Options options,
+      DeliveryStoreRepositoryPort stores,
+      DeliveryOrderRepositoryPort orders,
+      TenantRepositoryPort tenants,
+      ProductRepositoryPort products,
+      SaleUseCasePort sales,
+      PixUseCasePort pix,
+      DeliveryCouponRepositoryPort coupons) {
+    this.coupons = coupons;
     this.featureEnabled = options.featureEnabled();
     this.stores = stores;
     this.orders = orders;
@@ -230,6 +249,11 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
               + DeliveryWhatsappMessage.money(store.getMinimumOrder())
               + " sem a taxa de entrega.");
     }
+    DeliveryCoupon coupon = couponFor(tenant.getId(), request.couponCode(), order.getSubtotal());
+    if (coupon != null) {
+      order.applyCoupon(coupon.getCode(), coupon.discountFor(order.getSubtotal()));
+      order.recalculate(store.getDeliveryFee());
+    }
     order.setChangeFor(changeFor(order, request.changeFor()));
     Instant now = clock.instant();
     order.setId(UUID.randomUUID().toString());
@@ -239,8 +263,20 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
     order.setStatus(payNow ? DeliveryOrderStatus.AWAITING_PAYMENT : DeliveryOrderStatus.RECEIVED);
     order.setCreatedAt(now);
     order.setUpdatedAt(now);
-    DeliveryOrder saved = orders.save(order);
-    PixCharge charge = payNow ? openCharge(saved, tenant) : null;
+    if (coupon != null && !coupons.registerUse(coupon.getId(), tenant.getId())) {
+      throw new BusinessException("Este cupom acabou de esgotar. Envie o pedido sem ele.");
+    }
+    DeliveryOrder saved;
+    PixCharge charge;
+    try {
+      saved = orders.save(order);
+      charge = payNow ? openCharge(saved, tenant) : null;
+    } catch (RuntimeException e) {
+      if (coupon != null) {
+        coupons.releaseUse(coupon.getId(), tenant.getId());
+      }
+      throw e;
+    }
     if (log.isInfoEnabled()) {
       log.info(
           "Pedido de delivery recebido: tenantId={} numero={} itens={}",
@@ -328,13 +364,100 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
       saleItems.add(saleItem);
     }
     sale.setItems(saleItems);
+    sale.setDiscount(order.getDiscount());
     Payment payment = new Payment();
     payment.setMethod(method);
-    payment.setAmount(order.getSubtotal());
+    payment.setAmount(order.productsTotal());
     sale.setPayments(List.of(payment));
     sale.setCustomerName(order.getCustomerName());
     sale.setCustomerPhone(order.getCustomerPhone());
     return sale;
+  }
+
+  @Override
+  public List<DeliveryCoupon> listCoupons(String tenantId) {
+    ensureFeature();
+    return couponRepository().findByTenantId(tenantId);
+  }
+
+  @Override
+  public DeliveryCoupon saveCoupon(
+      String tenantId, String couponId, DeliveryCoupon changes, Role role) {
+    ensureFeature();
+    if (!MANAGERS.contains(role)) {
+      throw new PermissionDeniedException("Só o administrador da loja cria e altera cupons.");
+    }
+    DeliveryCouponRepositoryPort repository = couponRepository();
+    String code = DeliveryCoupon.normalizeCode(changes.getCode());
+    DeliveryCoupon coupon;
+    if (couponId == null) {
+      coupon = new DeliveryCoupon();
+      coupon.setId(UUID.randomUUID().toString());
+      coupon.setTenantId(tenantId);
+      coupon.setCreatedAt(clock.instant());
+    } else {
+      coupon =
+          repository
+              .findById(couponId, tenantId)
+              .orElseThrow(() -> new ResourceNotFoundException("Cupom não encontrado."));
+    }
+    repository
+        .findByCode(tenantId, code)
+        .filter(existing -> !existing.getId().equals(coupon.getId()))
+        .ifPresent(
+            existing -> {
+              throw new BusinessException("Já existe um cupom com o código " + code + ".");
+            });
+    coupon.setCode(code);
+    coupon.setKind(changes.getKind());
+    coupon.setValue(Money.round(changes.getValue()));
+    coupon.setMinimumOrder(Money.round(changes.getMinimumOrder()));
+    coupon.setStartsOn(changes.getStartsOn());
+    coupon.setEndsOn(changes.getEndsOn());
+    coupon.setMaxUses(changes.getMaxUses());
+    coupon.setActive(changes.isActive());
+    coupon.validate();
+    return repository.save(coupon);
+  }
+
+  @Override
+  public CouponQuote quoteCoupon(String slug, String code, List<OrderLine> lines) {
+    ensureFeature();
+    Tenant tenant = publicTenant(slug);
+    enabledStore(tenant);
+    double subtotal =
+        Money.sum(items(lines, tenant.getId()).stream().map(DeliveryOrderItem::subtotal));
+    DeliveryCoupon coupon = couponFor(tenant.getId(), code, subtotal);
+    if (coupon == null) {
+      throw new BusinessException("Informe o código do cupom.");
+    }
+    return new CouponQuote(
+        coupon.getCode(), coupon.description(), subtotal, coupon.discountFor(subtotal));
+  }
+
+  private DeliveryCoupon couponFor(String tenantId, String rawCode, double subtotal) {
+    if (rawCode == null || rawCode.isBlank()) {
+      return null;
+    }
+    String code;
+    try {
+      code = DeliveryCoupon.normalizeCode(rawCode);
+    } catch (BusinessException e) {
+      throw new BusinessException("Cupom não encontrado.");
+    }
+    DeliveryCoupon coupon =
+        couponRepository()
+            .findByCode(tenantId, code)
+            .orElseThrow(() -> new BusinessException("Cupom não encontrado."));
+    coupon.ensureUsable(LocalDate.now(clock.withZone(BUSINESS_ZONE)), subtotal);
+    return coupon;
+  }
+
+  private DeliveryCouponRepositoryPort couponRepository() {
+    if (coupons == null) {
+      throw new BusinessException("Cupons indisponíveis.");
+    }
+    return coupons;
   }
 
   private List<DeliveryOrderItem> items(List<OrderLine> lines, String tenantId) {

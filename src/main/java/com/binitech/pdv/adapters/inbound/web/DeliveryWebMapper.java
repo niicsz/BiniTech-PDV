@@ -1,6 +1,8 @@
 package com.binitech.pdv.adapters.inbound.web;
 
+import com.binitech.pdv.adapters.inbound.web.generated.model.CouponQuoteDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryAddressDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryCouponDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryFulfillmentDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryOrderDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryOrderItemDTO;
@@ -8,23 +10,28 @@ import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryOrderStatus
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryPaymentMethodDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliverySettingsDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PlaceDeliveryOrderDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.PlaceDeliveryOrderItemDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PlacedDeliveryOrderDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.ProductUnitDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PublicDeliveryPixDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PublicDeliveryProductDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PublicDeliveryStoreDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.SaveDeliveryCouponDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.UpdateDeliverySettingsDTO;
+import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort.CouponQuote;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort.OrderLine;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort.OrderRequest;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort.PlacedOrder;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort.PublicStore;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort.StoreView;
 import com.binitech.pdv.domain.DeliveryAddress;
+import com.binitech.pdv.domain.DeliveryCoupon;
 import com.binitech.pdv.domain.DeliveryOrder;
 import com.binitech.pdv.domain.DeliveryOrderItem;
 import com.binitech.pdv.domain.DeliveryStore;
 import com.binitech.pdv.domain.PixCharge;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.utils.enums.CouponKind;
 import com.binitech.pdv.utils.enums.DeliveryFulfillment;
 import com.binitech.pdv.utils.enums.DeliveryOrderStatus;
 import com.binitech.pdv.utils.enums.DeliveryPaymentMethod;
@@ -102,6 +109,8 @@ public class DeliveryWebMapper {
         .address(toDto(order.getAddress()))
         .items(items(order.getItems()))
         .subtotal(order.getSubtotal())
+        .couponCode(order.getCouponCode())
+        .discount(order.getDiscount())
         .deliveryFee(order.getDeliveryFee())
         .total(order.getTotal())
         .paymentMethod(DeliveryPaymentMethodDTO.fromValue(order.getPaymentMethod().name()))
@@ -146,6 +155,8 @@ public class DeliveryWebMapper {
         .fulfillment(DeliveryFulfillmentDTO.fromValue(order.getFulfillment().name()))
         .items(items(order.getItems()))
         .subtotal(order.getSubtotal())
+        .couponCode(order.getCouponCode())
+        .discount(order.getDiscount())
         .deliveryFee(order.getDeliveryFee())
         .total(order.getTotal())
         .paymentMethod(DeliveryPaymentMethodDTO.fromValue(order.getPaymentMethod().name()))
@@ -193,14 +204,15 @@ public class DeliveryWebMapper {
             : DeliveryPaymentMethod.valueOf(dto.getPaymentMethod().getValue()),
         dto.getChangeFor(),
         dto.getNotes(),
-        lines(dto));
+        lines(dto.getItems()),
+        dto.getCouponCode());
   }
 
-  private static List<OrderLine> lines(PlaceDeliveryOrderDTO dto) {
-    if (dto.getItems() == null) {
+  public static List<OrderLine> lines(List<PlaceDeliveryOrderItemDTO> items) {
+    if (items == null) {
       return List.of();
     }
-    return dto.getItems().stream()
+    return items.stream()
         .map(i -> new OrderLine(i.getProductId(), quantityOf(i.getQuantity()), i.getNotes()))
         .toList();
   }
@@ -265,5 +277,40 @@ public class DeliveryWebMapper {
 
   private static OffsetDateTime time(Instant instant) {
     return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
+  }
+
+  public DeliveryCouponDTO toDto(DeliveryCoupon coupon) {
+    return new DeliveryCouponDTO()
+        .id(coupon.getId())
+        .code(coupon.getCode())
+        .kind(DeliveryCouponDTO.KindEnum.fromValue(coupon.getKind().name()))
+        .value(coupon.getValue())
+        .minimumOrder(coupon.getMinimumOrder())
+        .startsOn(coupon.getStartsOn())
+        .endsOn(coupon.getEndsOn())
+        .maxUses(coupon.getMaxUses())
+        .uses(coupon.getUses())
+        .active(coupon.isActive());
+  }
+
+  public DeliveryCoupon toDomain(SaveDeliveryCouponDTO dto) {
+    DeliveryCoupon coupon = new DeliveryCoupon();
+    coupon.setCode(dto.getCode());
+    coupon.setKind(dto.getKind() == null ? null : CouponKind.valueOf(dto.getKind().getValue()));
+    coupon.setValue(dto.getValue() == null ? 0 : dto.getValue());
+    coupon.setMinimumOrder(dto.getMinimumOrder() == null ? 0 : dto.getMinimumOrder());
+    coupon.setStartsOn(dto.getStartsOn());
+    coupon.setEndsOn(dto.getEndsOn());
+    coupon.setMaxUses(dto.getMaxUses());
+    coupon.setActive(Boolean.TRUE.equals(dto.getActive()));
+    return coupon;
+  }
+
+  public CouponQuoteDTO toDto(CouponQuote quote) {
+    return new CouponQuoteDTO()
+        .code(quote.code())
+        .description(quote.description())
+        .subtotal(quote.subtotal())
+        .discount(quote.discount());
   }
 }
