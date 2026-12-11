@@ -57,7 +57,8 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
         @CacheEvict(value = "products_all", allEntries = true)
       })
   public boolean decreaseStock(String productId, String tenantId, BigDecimal quantity) {
-    Decimal128 amount = decimal(quantity);
+    BigDecimal normalized = Quantity.orZero(quantity);
+    Decimal128 amount = decimal(normalized);
     Query query =
         Query.query(
             Criteria.where("_id")
@@ -69,7 +70,7 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
     return mongo
             .updateFirst(
                 query,
-                new Update().inc(FIELD_STOCK, decimal(quantity.negate())),
+                new Update().inc(FIELD_STOCK, decimal(normalized.negate())),
                 ProductDocument.class)
             .getModifiedCount()
         == 1;

@@ -21,7 +21,8 @@ class QuantityTest {
   @Test
   @DisplayName("Produto por unidade só aceita quantidade inteira")
   void unitRejectsFractions() {
-    assertThatThrownBy(() -> Quantity.require(new BigDecimal("1.5"), ProductUnit.UN, "Refri"))
+    BigDecimal fraction = new BigDecimal("1.5");
+    assertThatThrownBy(() -> Quantity.require(fraction, ProductUnit.UN, "Refri"))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("vendido por unidade");
     assertThat(Quantity.require(new BigDecimal("2.000"), ProductUnit.UN, "Refri"))
@@ -33,11 +34,13 @@ class QuantityTest {
   void rejectsInvalidQuantities() {
     assertThatThrownBy(() -> Quantity.require(BigDecimal.ZERO, ProductUnit.KG, "Queijo"))
         .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> Quantity.require(new BigDecimal("-1"), ProductUnit.KG, "Queijo"))
+    BigDecimal negative = new BigDecimal("-1");
+    BigDecimal tooPrecise = new BigDecimal("0.3505");
+    assertThatThrownBy(() -> Quantity.require(negative, ProductUnit.KG, "Queijo"))
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> Quantity.require(null, ProductUnit.KG, "Queijo"))
         .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> Quantity.require(new BigDecimal("0.3505"), ProductUnit.KG, "Queijo"))
+    assertThatThrownBy(() -> Quantity.require(tooPrecise, ProductUnit.KG, "Queijo"))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("3 casas");
   }
@@ -48,10 +51,12 @@ class QuantityTest {
     assertThat(Quantity.requireStock(new BigDecimal("12.5"), ProductUnit.KG))
         .isEqualTo(new BigDecimal("12.500"));
     assertThat(Quantity.requireStock(null, ProductUnit.UN)).isEqualTo(Quantity.ZERO);
-    assertThatThrownBy(() -> Quantity.requireStock(new BigDecimal("1.5"), ProductUnit.UN))
+    BigDecimal fraction = new BigDecimal("1.5");
+    BigDecimal negative = new BigDecimal("-1");
+    assertThatThrownBy(() -> Quantity.requireStock(fraction, ProductUnit.UN))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("KG");
-    assertThatThrownBy(() -> Quantity.requireStock(new BigDecimal("-1"), ProductUnit.KG))
+    assertThatThrownBy(() -> Quantity.requireStock(negative, ProductUnit.KG))
         .isInstanceOf(BusinessException.class);
   }
 

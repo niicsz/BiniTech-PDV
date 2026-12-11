@@ -147,7 +147,8 @@ public class Sale {
     return quantities;
   }
 
-  private SaleItem returnItem(String productId, BigDecimal quantity) {
+  private SaleItem returnItem(String productId, BigDecimal requested) {
+    BigDecimal quantity = Quantity.orZero(requested);
     SaleItem sold =
         items.stream()
             .filter(i -> Objects.equals(i.getProductId(), productId))
@@ -167,7 +168,8 @@ public class Sale {
   }
 
   private double returnShare(
-      String productId, BigDecimal quantity, ToDoubleFunction<SaleItem> value) {
+      String productId, BigDecimal requested, ToDoubleFunction<SaleItem> value) {
+    BigDecimal quantity = Quantity.orZero(requested);
     BigDecimal sold = productValue(items.stream(), productId, value);
     BigDecimal alreadyReturned =
         productValue(returns.stream().flatMap(r -> r.getItems().stream()), productId, value);
