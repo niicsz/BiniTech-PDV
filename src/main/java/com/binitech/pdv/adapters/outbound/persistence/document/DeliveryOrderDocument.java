@@ -23,6 +23,8 @@ public class DeliveryOrderDocument {
   private Address address;
   private List<Item> items;
   private double subtotal;
+  private String couponCode;
+  private double discount;
   private double deliveryFee;
   private double total;
   private String paymentMethod;

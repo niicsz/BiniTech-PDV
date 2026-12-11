@@ -2,14 +2,17 @@ package com.binitech.pdv.adapters.inbound.web;
 
 import com.binitech.pdv.adapters.inbound.web.generated.api.DeliveryApi;
 import com.binitech.pdv.adapters.inbound.web.generated.model.CompleteDeliveryOrderDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryCouponDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryOrderDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryOrderStatusDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliverySettingsDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.SaveDeliveryCouponDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.UpdateDeliveryOrderStatusDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.UpdateDeliverySettingsDTO;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -68,5 +71,32 @@ public class DeliveryController implements DeliveryApi {
     return ResponseEntity.ok(
         mapper.toDto(
             delivery.complete(id, method, userProvider.getUserId(), userProvider.getTenantId())));
+  }
+
+  @Override
+  public ResponseEntity<List<DeliveryCouponDTO>> listDeliveryCoupons() {
+    return ResponseEntity.ok(
+        delivery.listCoupons(userProvider.getTenantId()).stream().map(mapper::toDto).toList());
+  }
+
+  @Override
+  public ResponseEntity<DeliveryCouponDTO> createDeliveryCoupon(SaveDeliveryCouponDTO dto) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(
+            mapper.toDto(
+                delivery.saveCoupon(
+                    userProvider.getTenantId(),
+                    null,
+                    mapper.toDomain(dto),
+                    userProvider.getUserRole())));
+  }
+
+  @Override
+  public ResponseEntity<DeliveryCouponDTO> updateDeliveryCoupon(
+      String id, SaveDeliveryCouponDTO dto) {
+    return ResponseEntity.ok(
+        mapper.toDto(
+            delivery.saveCoupon(
+                userProvider.getTenantId(), id, mapper.toDomain(dto), userProvider.getUserRole())));
   }
 }

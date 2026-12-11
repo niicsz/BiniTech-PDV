@@ -1185,6 +1185,92 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorDTO'
 
+  /api/delivery/coupons:
+    get:
+      tags: [Delivery]
+      summary: Listar cupons do cardápio online
+      operationId: listDeliveryCoupons
+      responses:
+        '200':
+          description: Cupons mais recentes primeiro
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeliveryCouponDTO'
+    post:
+      tags: [Delivery]
+      summary: Criar cupom (administrador)
+      operationId: createDeliveryCoupon
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveDeliveryCouponDTO'
+      responses:
+        '201':
+          description: Cupom criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryCouponDTO'
+        '400':
+          description: Cupom inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
+  /api/delivery/coupons/{id}:
+    put:
+      tags: [Delivery]
+      summary: Alterar, ativar ou desativar cupom (administrador)
+      operationId: updateDeliveryCoupon
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveDeliveryCouponDTO'
+      responses:
+        '200':
+          description: Cupom salvo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryCouponDTO'
+        '400':
+          description: Cupom inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Cupom não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/delivery/orders:
     get:
       tags: [Delivery]
@@ -1417,6 +1503,38 @@ paths:
                 $ref: '#/components/schemas/PublicDeliveryStoreDTO'
         '404':
           description: Loja sem delivery
+
+  /api/public/delivery/{slug}/coupon-quote:
+    post:
+      tags: [PublicDelivery]
+      summary: Conferir um cupom antes de enviar o pedido
+      operationId: quoteDeliveryCoupon
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CouponQuoteRequestDTO'
+      responses:
+        '200':
+          description: Desconto que o cupom dá neste carrinho
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CouponQuoteDTO'
+        '400':
+          description: Cupom inválido para este pedido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: Muitas tentativas em sequência
 
   /api/public/delivery/{slug}/orders:
     post:
@@ -2538,6 +2656,8 @@ components:
           items:
             $ref: '#/components/schemas/DeliveryOrderItemDTO'
         subtotal: { type: number, format: double }
+        couponCode: { type: string }
+        discount: { type: number, format: double }
         deliveryFee: { type: number, format: double }
         total: { type: number, format: double }
         paymentMethod:
@@ -2626,12 +2746,60 @@ components:
           $ref: '#/components/schemas/DeliveryPaymentMethodDTO'
         changeFor: { type: number, format: double, minimum: 0, maximum: 100000 }
         notes: { type: string, maxLength: 280 }
+        couponCode: { type: string, maxLength: 30 }
         items:
           type: array
           minItems: 1
           maxItems: 50
           items:
             $ref: '#/components/schemas/PlaceDeliveryOrderItemDTO'
+
+    DeliveryCouponDTO:
+      type: object
+      properties:
+        id: { type: string }
+        code: { type: string }
+        kind: { type: string, enum: [PERCENT, FIXED] }
+        value: { type: number, format: double }
+        minimumOrder: { type: number, format: double }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date }
+        maxUses: { type: integer }
+        uses: { type: integer }
+        active: { type: boolean }
+
+    SaveDeliveryCouponDTO:
+      type: object
+      required: [code, kind, value, active]
+      properties:
+        code: { type: string, minLength: 3, maxLength: 20 }
+        kind: { type: string, enum: [PERCENT, FIXED] }
+        value: { type: number, format: double, minimum: 0.01, maximum: 100000 }
+        minimumOrder: { type: number, format: double, minimum: 0, maximum: 100000 }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date }
+        maxUses: { type: integer, minimum: 1, maximum: 1000000 }
+        active: { type: boolean }
+
+    CouponQuoteRequestDTO:
+      type: object
+      required: [code, items]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 30 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/PlaceDeliveryOrderItemDTO'
+
+    CouponQuoteDTO:
+      type: object
+      properties:
+        code: { type: string }
+        description: { type: string }
+        subtotal: { type: number, format: double }
+        discount: { type: number, format: double }
 
     PlacedDeliveryOrderDTO:
       type: object
@@ -2647,6 +2815,8 @@ components:
           items:
             $ref: '#/components/schemas/DeliveryOrderItemDTO'
         subtotal: { type: number, format: double }
+        couponCode: { type: string }
+        discount: { type: number, format: double }
         deliveryFee: { type: number, format: double }
         total: { type: number, format: double }
         paymentMethod:

@@ -38,6 +38,12 @@ public final class DeliveryWhatsappMessage {
       }
     }
     text.append("\n\nSubtotal: ").append(money(order.getSubtotal()));
+    if (order.getDiscount() > 0) {
+      text.append("\nCupom ")
+          .append(order.getCouponCode())
+          .append(": -")
+          .append(money(order.getDiscount()));
+    }
     if (order.getFulfillment() == DeliveryFulfillment.DELIVERY) {
       text.append("\nTaxa de entrega: ").append(money(order.getDeliveryFee()));
     }
