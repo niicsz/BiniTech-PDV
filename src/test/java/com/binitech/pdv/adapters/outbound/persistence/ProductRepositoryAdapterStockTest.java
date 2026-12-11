@@ -10,18 +10,19 @@ import static org.mockito.Mockito.when;
 import com.binitech.pdv.adapters.outbound.persistence.document.ProductDocument;
 import com.binitech.pdv.adapters.outbound.persistence.mapper.PersistenceMapperImpl;
 import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataProductRepository;
+import com.binitech.pdv.domain.Quantity;
 import com.mongodb.client.result.UpdateResult;
+import java.math.BigDecimal;
 import java.util.List;
 import org.bson.Document;
+import org.bson.types.Decimal128;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.aggregation.AggregationUpdate;
-import org.springframework.data.mongodb.core.aggregation.TypeBasedAggregationOperationContext;
-import org.springframework.data.mongodb.core.convert.QueryMapper;
-import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
@@ -38,16 +39,17 @@ class ProductRepositoryAdapterStockTest {
     when(mongo.updateFirst(any(Query.class), any(Update.class), eq(ProductDocument.class)))
         .thenReturn(UpdateResult.acknowledged(1, 1L, null));
 
-    assertThat(adapter.decreaseStock("p1", "t1", 3)).isTrue();
+    assertThat(adapter.decreaseStock("p1", "t1", Quantity.of(3))).isTrue();
 
     ArgumentCaptor<Query> query = ArgumentCaptor.forClass(Query.class);
     ArgumentCaptor<Update> update = ArgumentCaptor.forClass(Update.class);
     verify(mongo).updateFirst(query.capture(), update.capture(), eq(ProductDocument.class));
     Document filter = query.getValue().getQueryObject();
     assertThat(filter).containsEntry("_id", "p1").containsEntry("tenantId", "t1");
-    assertThat((Document) filter.get("stockQuantity")).containsEntry("$gte", 3);
+    assertThat((Document) filter.get("stockQuantity"))
+        .containsEntry("$gte", new Decimal128(new BigDecimal("3.000")));
     assertThat((Document) update.getValue().getUpdateObject().get("$inc"))
-        .containsEntry("stockQuantity", -3);
+        .containsEntry("stockQuantity", new Decimal128(new BigDecimal("-3.000")));
   }
 
   @Test
@@ -56,8 +58,8 @@ class ProductRepositoryAdapterStockTest {
     when(mongo.updateFirst(any(Query.class), any(Update.class), eq(ProductDocument.class)))
         .thenReturn(UpdateResult.acknowledged(0, 0L, null));
 
-    assertThat(adapter.decreaseStock("p1", "t1", 3)).isFalse();
-    assertThat(adapter.increaseStock("p1", "t1", 3)).isFalse();
+    assertThat(adapter.decreaseStock("p1", "t1", Quantity.of(3))).isFalse();
+    assertThat(adapter.increaseStock("p1", "t1", Quantity.of(3))).isFalse();
   }
 
   @Test
@@ -66,27 +68,27 @@ class ProductRepositoryAdapterStockTest {
     when(mongo.updateFirst(any(Query.class), any(Update.class), eq(ProductDocument.class)))
         .thenReturn(UpdateResult.acknowledged(1, 1L, null));
 
-    assertThat(adapter.increaseStock("p1", "t1", 2)).isTrue();
+    assertThat(adapter.increaseStock("p1", "t1", Quantity.of(2))).isTrue();
 
     ArgumentCaptor<Update> update = ArgumentCaptor.forClass(Update.class);
     verify(mongo).updateFirst(any(Query.class), update.capture(), eq(ProductDocument.class));
     assertThat((Document) update.getValue().getUpdateObject().get("$inc"))
-        .containsEntry("stockQuantity", 2);
+        .containsEntry("stockQuantity", new Decimal128(new BigDecimal("2.000")));
   }
 
   @Test
   @DisplayName("Venda sem validar estoque baixa só o que existe, nunca abaixo de zero")
   void decreaseUpToFloorsAtZero() {
-    ProductDocument before = new ProductDocument();
-    before.setStockQuantity(2);
+    when(mongo.getCollectionName(ProductDocument.class)).thenReturn("products");
     when(mongo.findAndModify(
             any(Query.class),
             any(AggregationUpdate.class),
             any(FindAndModifyOptions.class),
-            eq(ProductDocument.class)))
-        .thenReturn(before);
+            eq(Document.class),
+            eq("products")))
+        .thenReturn(new Document("stockQuantity", 2));
 
-    assertThat(adapter.decreaseStockUpTo("p1", "t1", 5)).isEqualTo(2);
+    assertThat(adapter.decreaseStockUpTo("p1", "t1", Quantity.of(5))).isEqualByComparingTo("2");
 
     ArgumentCaptor<AggregationUpdate> update = ArgumentCaptor.forClass(AggregationUpdate.class);
     verify(mongo)
@@ -94,29 +96,29 @@ class ProductRepositoryAdapterStockTest {
             any(Query.class),
             update.capture(),
             any(FindAndModifyOptions.class),
-            eq(ProductDocument.class));
-    MongoMappingContext context = new MongoMappingContext();
-    List<Document> pipeline =
-        update
-            .getValue()
-            .toPipeline(
-                new TypeBasedAggregationOperationContext(
-                    ProductDocument.class, context, new QueryMapper(mongoConverter(context))));
+            eq(Document.class),
+            eq("products"));
+    List<Document> pipeline = update.getValue().toPipeline(Aggregation.DEFAULT_CONTEXT);
     assertThat(pipeline.get(0).toJson())
-        .contains("\"$max\": [0, {\"$subtract\": [\"$stockQuantity\", 5]}]");
+        .contains("\"$max\": [{\"$numberDecimal\": \"0.000\"}")
+        .contains("{\"$subtract\": [\"$stockQuantity\", {\"$numberDecimal\": \"5.000\"}]}");
 
     when(mongo.findAndModify(
             any(Query.class),
             any(AggregationUpdate.class),
             any(FindAndModifyOptions.class),
-            eq(ProductDocument.class)))
-        .thenReturn(null);
-    assertThat(adapter.decreaseStockUpTo("p9", "t1", 5)).isZero();
-  }
+            eq(Document.class),
+            eq("products")))
+        .thenReturn(new Document("stockQuantity", new Decimal128(new BigDecimal("1.250"))));
+    assertThat(adapter.decreaseStockUpTo("p1", "t1", Quantity.of(5))).isEqualByComparingTo("1.25");
 
-  private static org.springframework.data.mongodb.core.convert.MappingMongoConverter mongoConverter(
-      MongoMappingContext context) {
-    return new org.springframework.data.mongodb.core.convert.MappingMongoConverter(
-        org.springframework.data.mongodb.core.convert.NoOpDbRefResolver.INSTANCE, context);
+    when(mongo.findAndModify(
+            any(Query.class),
+            any(AggregationUpdate.class),
+            any(FindAndModifyOptions.class),
+            eq(Document.class),
+            eq("products")))
+        .thenReturn(null);
+    assertThat(adapter.decreaseStockUpTo("p9", "t1", Quantity.of(5))).isZero();
   }
 }

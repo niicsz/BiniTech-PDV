@@ -9,6 +9,7 @@ import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.RefundMethod;
 import com.binitech.pdv.utils.enums.SaleStatus;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,7 +36,7 @@ class SaleReturnTest {
   }
 
   private SaleReturnRequest request(Map<String, Integer> quantities, RefundMethod method) {
-    return new SaleReturnRequest(quantities, method, "  Produto com defeito ", true);
+    return new SaleReturnRequest(decimals(quantities), method, "  Produto com defeito ", true);
   }
 
   private SaleReturn register(Sale sale, Map<String, Integer> quantities, RefundMethod method) {
@@ -55,7 +56,7 @@ class SaleReturnTest {
     assertEquals("Arroz", saleReturn.getItems().get(0).getProductDescription());
     assertEquals(SaleStatus.PARTIALLY_RETURNED, sale.getStatus());
     assertEquals(20.0, sale.getReturnedAmount());
-    assertEquals(2, sale.returnedQuantity("p1"));
+    assertEquals(Quantity.of(2), sale.returnedQuantity("p1"));
   }
 
   @Test
@@ -141,10 +142,16 @@ class SaleReturnTest {
     SaleReturn blankReason =
         sale(PaymentMethod.CASH, false)
             .registerReturn(
-                new SaleReturnRequest(Map.of("p2", 1), RefundMethod.CASH, " ", false),
+                new SaleReturnRequest(Map.of("p2", Quantity.of(1)), RefundMethod.CASH, " ", false),
                 "r2",
                 "u1",
                 NOW);
     assertNull(blankReason.getReason());
+  }
+
+  private static Map<String, BigDecimal> decimals(Map<String, Integer> quantities) {
+    Map<String, BigDecimal> result = new java.util.LinkedHashMap<>();
+    quantities.forEach((id, quantity) -> result.put(id, BigDecimal.valueOf(quantity)));
+    return result;
   }
 }

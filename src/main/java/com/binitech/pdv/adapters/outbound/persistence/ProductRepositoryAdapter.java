@@ -5,12 +5,15 @@ import com.binitech.pdv.adapters.outbound.persistence.mapper.PersistenceMapper;
 import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataProductRepository;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Quantity;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.bson.Document;
+import org.bson.types.Decimal128;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
@@ -53,7 +56,8 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
         @CacheEvict(value = "products_by_tenant", allEntries = true),
         @CacheEvict(value = "products_all", allEntries = true)
       })
-  public boolean decreaseStock(String productId, String tenantId, int quantity) {
+  public boolean decreaseStock(String productId, String tenantId, BigDecimal quantity) {
+    Decimal128 amount = decimal(quantity);
     Query query =
         Query.query(
             Criteria.where("_id")
@@ -61,9 +65,12 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
                 .and(FIELD_TENANT)
                 .is(tenantId)
                 .and(FIELD_STOCK)
-                .gte(quantity));
+                .gte(amount));
     return mongo
-            .updateFirst(query, new Update().inc(FIELD_STOCK, -quantity), ProductDocument.class)
+            .updateFirst(
+                query,
+                new Update().inc(FIELD_STOCK, decimal(quantity.negate())),
+                ProductDocument.class)
             .getModifiedCount()
         == 1;
   }
@@ -78,19 +85,34 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
         @CacheEvict(value = "products_by_tenant", allEntries = true),
         @CacheEvict(value = "products_all", allEntries = true)
       })
-  public int decreaseStockUpTo(String productId, String tenantId, int quantity) {
+  public BigDecimal decreaseStockUpTo(String productId, String tenantId, BigDecimal quantity) {
     AggregationExpression floorAtZero =
         context ->
             new Document(
                 "$max",
-                List.of(0, new Document("$subtract", List.of("$" + FIELD_STOCK, quantity))));
-    ProductDocument before =
+                List.of(
+                    decimal(BigDecimal.ZERO),
+                    new Document("$subtract", List.of("$" + FIELD_STOCK, decimal(quantity)))));
+    Document before =
         mongo.findAndModify(
             Query.query(Criteria.where("_id").is(productId).and(FIELD_TENANT).is(tenantId)),
             AggregationUpdate.update().set(FIELD_STOCK).toValue(floorAtZero),
             FindAndModifyOptions.options().returnNew(false),
-            ProductDocument.class);
-    return before == null ? 0 : Math.clamp(before.getStockQuantity(), 0, quantity);
+            Document.class,
+            mongo.getCollectionName(ProductDocument.class));
+    if (before == null) {
+      return Quantity.ZERO;
+    }
+    return stockOf(before.get(FIELD_STOCK)).max(BigDecimal.ZERO).min(quantity);
+  }
+
+  private static BigDecimal stockOf(Object value) {
+    return switch (value) {
+      case Decimal128 decimal -> Quantity.orZero(decimal.bigDecimalValue());
+      case Number number -> Quantity.orZero(new BigDecimal(number.toString()));
+      case String text when !text.isBlank() -> Quantity.orZero(new BigDecimal(text));
+      case null, default -> Quantity.ZERO;
+    };
   }
 
   @Override
@@ -103,10 +125,11 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
         @CacheEvict(value = "products_by_tenant", allEntries = true),
         @CacheEvict(value = "products_all", allEntries = true)
       })
-  public boolean increaseStock(String productId, String tenantId, int quantity) {
+  public boolean increaseStock(String productId, String tenantId, BigDecimal quantity) {
     Query query = Query.query(Criteria.where("_id").is(productId).and(FIELD_TENANT).is(tenantId));
     return mongo
-            .updateFirst(query, new Update().inc(FIELD_STOCK, quantity), ProductDocument.class)
+            .updateFirst(
+                query, new Update().inc(FIELD_STOCK, decimal(quantity)), ProductDocument.class)
             .getModifiedCount()
         == 1;
   }
@@ -244,5 +267,9 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
     return repository.findAllByTenantIdAndActiveTrueAndDeliveryVisibleTrue(tenantId).stream()
         .map(mapper::toDomain)
         .toList();
+  }
+
+  private static Decimal128 decimal(BigDecimal value) {
+    return new Decimal128(Quantity.orZero(value));
   }
 }

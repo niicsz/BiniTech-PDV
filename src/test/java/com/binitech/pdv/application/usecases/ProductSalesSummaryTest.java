@@ -8,11 +8,14 @@ import static org.mockito.Mockito.*;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.domain.ProductSalesSummary;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.SaleReturnRequest;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.utils.enums.ProductUnit;
 import com.binitech.pdv.utils.enums.RefundMethod;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -64,7 +67,7 @@ class ProductSalesSummaryTest {
 
   private static void returnItems(Sale sale, Map<String, Integer> quantities) {
     sale.registerReturn(
-        new SaleReturnRequest(quantities, RefundMethod.CASH, null, true),
+        new SaleReturnRequest(decimals(quantities), RefundMethod.CASH, null, true),
         "r-" + sale.getReturns().size(),
         "user1",
         LocalDateTime.of(2026, 11, 4, 9, 0));
@@ -84,7 +87,11 @@ class ProductSalesSummaryTest {
             sale(item("p01", "Coca-Cola 2L", 2, 12.50)),
             sale(item("p01", "Coca-Cola 2L", 3, 12.50)));
 
-    assertEquals(List.of(new ProductSalesSummary("p01", "Coca-Cola 2L", 5, 62.50, 12.50)), result);
+    assertEquals(
+        List.of(
+            new ProductSalesSummary(
+                "p01", "Coca-Cola 2L", Quantity.of(5), ProductUnit.UN, 62.50, 12.50)),
+        result);
   }
 
   @Test
@@ -110,8 +117,10 @@ class ProductSalesSummaryTest {
 
     assertEquals(
         List.of(
-            new ProductSalesSummary("p01", "Coca-Cola 2L", 2, 16.66, 8.33),
-            new ProductSalesSummary("p02", "Pão francês", 10, 8.34, 0.83)),
+            new ProductSalesSummary(
+                "p01", "Coca-Cola 2L", Quantity.of(2), ProductUnit.UN, 16.66, 8.33),
+            new ProductSalesSummary(
+                "p02", "Pão francês", Quantity.of(10), ProductUnit.UN, 8.34, 0.83)),
         result);
   }
 
@@ -123,7 +132,11 @@ class ProductSalesSummaryTest {
 
     List<ProductSalesSummary> result = summarize(sale);
 
-    assertEquals(List.of(new ProductSalesSummary("p01", "Coca-Cola 2L", 3, 37.50, 12.50)), result);
+    assertEquals(
+        List.of(
+            new ProductSalesSummary(
+                "p01", "Coca-Cola 2L", Quantity.of(3), ProductUnit.UN, 37.50, 12.50)),
+        result);
   }
 
   @Test
@@ -134,7 +147,10 @@ class ProductSalesSummaryTest {
 
     List<ProductSalesSummary> result = summarize(sale);
 
-    assertEquals(List.of(new ProductSalesSummary("p01", "Suco", 2, 18.00, 9.00)), result);
+    assertEquals(
+        List.of(
+            new ProductSalesSummary("p01", "Suco", Quantity.of(2), ProductUnit.UN, 18.00, 9.00)),
+        result);
   }
 
   @Test
@@ -146,7 +162,11 @@ class ProductSalesSummaryTest {
 
     List<ProductSalesSummary> result = summarize(returned);
 
-    assertEquals(List.of(new ProductSalesSummary("p02", "Pão francês", 5, 5.00, 1.00)), result);
+    assertEquals(
+        List.of(
+            new ProductSalesSummary(
+                "p02", "Pão francês", Quantity.of(5), ProductUnit.UN, 5.00, 1.00)),
+        result);
   }
 
   @Test
@@ -180,7 +200,11 @@ class ProductSalesSummaryTest {
 
     List<ProductSalesSummary> result = summarize(legacy);
 
-    assertEquals(List.of(new ProductSalesSummary("p01", "Coca-Cola 2L", 2, 25.00, 12.50)), result);
+    assertEquals(
+        List.of(
+            new ProductSalesSummary(
+                "p01", "Coca-Cola 2L", Quantity.of(2), ProductUnit.UN, 25.00, 12.50)),
+        result);
   }
 
   @Test
@@ -236,5 +260,11 @@ class ProductSalesSummaryTest {
         BusinessException.class, () -> saleUseCase.summarizeProductSales(START, null, TENANT));
 
     verifyNoInteractions(saleRepository);
+  }
+
+  private static Map<String, BigDecimal> decimals(Map<String, Integer> quantities) {
+    Map<String, BigDecimal> result = new java.util.LinkedHashMap<>();
+    quantities.forEach((id, quantity) -> result.put(id, BigDecimal.valueOf(quantity)));
+    return result;
   }
 }

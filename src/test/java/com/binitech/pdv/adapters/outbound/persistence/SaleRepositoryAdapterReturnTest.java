@@ -11,6 +11,7 @@ import com.binitech.pdv.adapters.outbound.persistence.document.SaleDocument;
 import com.binitech.pdv.adapters.outbound.persistence.mapper.PersistenceMapperImpl;
 import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataSaleRepository;
 import com.binitech.pdv.domain.Payment;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.SaleReturnRequest;
@@ -45,7 +46,7 @@ class SaleRepositoryAdapterReturnTest {
     sale.recalculateTotal();
     sale.setPayments(new ArrayList<>(List.of(new Payment(PaymentMethod.PIX, 20.0))));
     sale.registerReturn(
-        new SaleReturnRequest(Map.of("p1", 2), RefundMethod.PIX, "Troca", true),
+        new SaleReturnRequest(Map.of("p1", Quantity.of(2)), RefundMethod.PIX, "Troca", true),
         "r1",
         "u1",
         LocalDateTime.of(2026, 11, 1, 9, 0));

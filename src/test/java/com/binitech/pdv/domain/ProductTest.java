@@ -18,35 +18,35 @@ class ProductTest {
   @DisplayName("decreaseStock deve reduzir quantidade quando estoque suficiente")
   void decreaseStock_withSufficientStock_shouldDecreaseQuantity() {
     Product product = new Product();
-    product.setStockQuantity(10);
+    product.setStockQuantity(Quantity.of(10));
     product.setDescription("Produto Teste");
 
-    product.decreaseStock(3);
+    product.decreaseStock(Quantity.of(3));
 
-    assertEquals(7, product.getStockQuantity());
+    assertEquals(Quantity.of(7), product.getStockQuantity());
   }
 
   @Test
   @DisplayName("decreaseStock deve reduzir para zero quando quantidade exata")
   void decreaseStock_withExactQuantity_shouldSetToZero() {
     Product product = new Product();
-    product.setStockQuantity(5);
+    product.setStockQuantity(Quantity.of(5));
     product.setDescription("Produto Teste");
 
-    product.decreaseStock(5);
+    product.decreaseStock(Quantity.of(5));
 
-    assertEquals(0, product.getStockQuantity());
+    assertEquals(Quantity.of(0), product.getStockQuantity());
   }
 
   @Test
   @DisplayName("decreaseStock deve lançar exceção quando estoque insuficiente")
   void decreaseStock_withInsufficientStock_shouldThrowException() {
     Product product = new Product();
-    product.setStockQuantity(2);
+    product.setStockQuantity(Quantity.of(2));
     product.setDescription("Produto Teste");
 
     IllegalArgumentException exception =
-        assertThrows(IllegalArgumentException.class, () -> product.decreaseStock(5));
+        assertThrows(IllegalArgumentException.class, () -> product.decreaseStock(Quantity.of(5)));
 
     assertTrue(exception.getMessage().contains("Estoque insuficiente"));
     assertTrue(exception.getMessage().contains("Produto Teste"));
@@ -56,22 +56,22 @@ class ProductTest {
   @DisplayName("increaseStock deve aumentar a quantidade")
   void increaseStock_shouldIncreaseQuantity() {
     Product product = new Product();
-    product.setStockQuantity(5);
+    product.setStockQuantity(Quantity.of(5));
 
-    product.increaseStock(3);
+    product.increaseStock(Quantity.of(3));
 
-    assertEquals(8, product.getStockQuantity());
+    assertEquals(Quantity.of(8), product.getStockQuantity());
   }
 
   @Test
   @DisplayName("increaseStock com zero não deve alterar estoque")
   void increaseStock_withZero_shouldNotChangeStock() {
     Product product = new Product();
-    product.setStockQuantity(5);
+    product.setStockQuantity(Quantity.of(5));
 
-    product.increaseStock(0);
+    product.increaseStock(Quantity.of(0));
 
-    assertEquals(5, product.getStockQuantity());
+    assertEquals(Quantity.of(5), product.getStockQuantity());
   }
 
   @Test

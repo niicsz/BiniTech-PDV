@@ -13,12 +13,14 @@ import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.domain.CashSession;
 import com.binitech.pdv.domain.Payment;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.SaleReturnRequest;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.RefundMethod;
 import com.binitech.pdv.utils.enums.Role;
+import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +61,7 @@ class SaleCashSessionLinkTest {
     product.setDescription("Refrigerante");
     product.setPrice(10.0);
     product.setCostPrice(6.0);
-    product.setStockQuantity(10);
+    product.setStockQuantity(Quantity.of(10));
     product.setActive(true);
     product.setTenantId("t1");
     return product;
@@ -69,7 +71,7 @@ class SaleCashSessionLinkTest {
     Sale sale = new Sale();
     SaleItem item = new SaleItem();
     item.setProductId("p1");
-    item.setQuantity(2);
+    item.setQuantity(Quantity.of(2));
     sale.setItems(new ArrayList<>(List.of(item)));
     sale.setPayments(new ArrayList<>(List.of(new Payment(PaymentMethod.CASH, 20.0))));
     sale.setDiscount(discount);
@@ -80,7 +82,8 @@ class SaleCashSessionLinkTest {
   @DisplayName("Venda feita com caixa aberto fica ligada ao caixa do operador e aplica o desconto")
   void linksSaleToOpenSession() {
     when(productRepository.findById("p1")).thenReturn(Optional.of(product()));
-    when(productRepository.decreaseStock(eq("p1"), eq("t1"), anyInt())).thenReturn(true);
+    when(productRepository.decreaseStock(eq("p1"), eq("t1"), any(BigDecimal.class)))
+        .thenReturn(true);
     when(cashSessions.findOpen("t1", "u1")).thenReturn(Optional.of(session()));
     when(saleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -97,7 +100,8 @@ class SaleCashSessionLinkTest {
   @DisplayName("Venda sem caixa aberto continua funcionando, só fica sem caixa")
   void saleWithoutOpenSession() {
     when(productRepository.findById("p1")).thenReturn(Optional.of(product()));
-    when(productRepository.decreaseStock(eq("p1"), eq("t1"), anyInt())).thenReturn(true);
+    when(productRepository.decreaseStock(eq("p1"), eq("t1"), any(BigDecimal.class)))
+        .thenReturn(true);
     when(cashSessions.findOpen(anyString(), anyString())).thenReturn(Optional.empty());
     when(saleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -122,7 +126,7 @@ class SaleCashSessionLinkTest {
     Sale updated =
         useCase.registerReturn(
             "v1",
-            new SaleReturnRequest(Map.of("p1", 1), RefundMethod.CASH, null, false),
+            new SaleReturnRequest(Map.of("p1", Quantity.of(1)), RefundMethod.CASH, null, false),
             "admin",
             "t1",
             Role.TENANT_ADMIN);

@@ -1,5 +1,6 @@
 package com.binitech.pdv.application.usecases;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -15,6 +16,7 @@ import com.binitech.pdv.application.ports.outbound.SaleEventPublisherPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.domain.Payment;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleCompletedEvent;
 import com.binitech.pdv.domain.SaleItem;
@@ -22,6 +24,7 @@ import com.binitech.pdv.domain.SaleReturn;
 import com.binitech.pdv.domain.SaleReturnRequest;
 import com.binitech.pdv.domain.SaleReturnedEvent;
 import com.binitech.pdv.utils.enums.PaymentMethod;
+import com.binitech.pdv.utils.enums.ProductUnit;
 import com.binitech.pdv.utils.enums.RefundMethod;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -56,7 +59,7 @@ class SaleFiscalPublisherTest {
     SaleItem item = new SaleItem();
     item.setProductId("p1");
     item.setProductDescription("Refrigerante");
-    item.setQuantity(2);
+    item.setQuantity(Quantity.of(2));
     item.setUnitPrice(5.5);
     item.setSubtotal(11.0);
     Payment payment = new Payment();
@@ -150,12 +153,12 @@ class SaleFiscalPublisherTest {
   private Sale saleWithReturns() {
     Sale sale = sale();
     sale.registerReturn(
-        new SaleReturnRequest(Map.of("p1", 1), RefundMethod.PIX, "Defeito", true),
+        new SaleReturnRequest(Map.of("p1", Quantity.of(1)), RefundMethod.PIX, "Defeito", true),
         "r1",
         "u1",
         LocalDateTime.of(2026, 11, 1, 10, 0));
     sale.registerReturn(
-        new SaleReturnRequest(Map.of("p1", 1), RefundMethod.PIX, null, true),
+        new SaleReturnRequest(Map.of("p1", Quantity.of(1)), RefundMethod.PIX, null, true),
         "r2",
         "u1",
         LocalDateTime.of(2026, 11, 1, 11, 0));
@@ -220,5 +223,30 @@ class SaleFiscalPublisherTest {
     sale.getReturns().get(0).setFiscalPending(false);
     publisher.publishReturn(sale, sale.getReturns().get(0));
     verify(eventPublisher, times(3)).publishReturned(any());
+  }
+
+  @Test
+  @DisplayName("Item em KG vai para a NFC-e com unidade KG e a quantidade fracionada")
+  void weightItemGoesAsKg() {
+    Sale sale = sale();
+    SaleItem cheese = new SaleItem("p1", "Queijo", new BigDecimal("0.350"), 39.90, 20.00);
+    cheese.setUnit(ProductUnit.KG);
+    sale.setItems(List.of(cheese));
+
+    SaleCompletedEvent.Item item = publisher.toEvent(sale, Map.of()).items().get(0);
+
+    assertThat(item.unit()).isEqualTo("KG");
+    assertThat(item.quantity()).isEqualTo(new BigDecimal("0.350"));
+    assertThat(item.total()).isEqualByComparingTo("13.97");
+    assertThat(item.unitPrice()).isEqualByComparingTo("39.90");
+  }
+
+  @Test
+  @DisplayName("Item antigo sem unidade continua indo como UN")
+  void legacyItemGoesAsUnit() {
+    SaleCompletedEvent.Item item = publisher.toEvent(sale(), Map.of()).items().get(0);
+
+    assertThat(item.unit()).isEqualTo("UN");
+    assertThat(item.quantity()).isEqualTo(new BigDecimal("2.000"));
   }
 }

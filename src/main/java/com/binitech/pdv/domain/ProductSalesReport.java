@@ -1,5 +1,6 @@
 package com.binitech.pdv.domain;
 
+import com.binitech.pdv.utils.enums.ProductUnit;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
@@ -47,7 +48,8 @@ public final class ProductSalesReport {
     private final String productId;
     private String description;
     private LocalDateTime describedAt;
-    private int quantity;
+    private BigDecimal quantity = Quantity.ZERO;
+    private ProductUnit unit;
     private BigDecimal amount = BigDecimal.ZERO;
 
     private ProductTotals(String productId) {
@@ -55,10 +57,11 @@ public final class ProductSalesReport {
     }
 
     private void add(SaleItem item, LocalDateTime soldAt) {
-      quantity += item.getQuantity();
+      quantity = quantity.add(Quantity.orZero(item.getQuantity()));
       amount = amount.add(Money.of(item.netSubtotal()));
       if (description == null || isMoreRecent(soldAt)) {
         description = item.getProductDescription();
+        unit = item.getUnit();
         describedAt = soldAt;
       }
     }
@@ -68,19 +71,23 @@ public final class ProductSalesReport {
     }
 
     private void subtract(SaleItem item) {
-      quantity -= item.getQuantity();
+      quantity = quantity.subtract(Quantity.orZero(item.getQuantity()));
       amount = amount.subtract(Money.of(item.netSubtotal()));
     }
 
     private boolean hasQuantity() {
-      return quantity > 0;
+      return quantity.signum() > 0;
     }
 
     private ProductSalesSummary toSummary() {
-      BigDecimal averagePrice =
-          amount.divide(BigDecimal.valueOf(quantity), 2, RoundingMode.HALF_UP);
+      BigDecimal averagePrice = amount.divide(quantity, 2, RoundingMode.HALF_UP);
       return new ProductSalesSummary(
-          productId, description, quantity, amount.doubleValue(), averagePrice.doubleValue());
+          productId,
+          description,
+          quantity,
+          ProductUnit.orDefault(unit),
+          amount.doubleValue(),
+          averagePrice.doubleValue());
     }
   }
 }

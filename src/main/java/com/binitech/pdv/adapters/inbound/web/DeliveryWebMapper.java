@@ -9,6 +9,7 @@ import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryPaymentMeth
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliverySettingsDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PlaceDeliveryOrderDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PlacedDeliveryOrderDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.ProductUnitDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PublicDeliveryPixDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PublicDeliveryProductDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PublicDeliveryStoreDTO;
@@ -213,9 +214,10 @@ public class DeliveryWebMapper {
   }
 
   private PublicDeliveryProductDTO toPublicProduct(Product product) {
-    int stock = Math.max(0, product.getStockQuantity());
+    int stock = Math.max(0, product.getStockQuantity().intValue());
     return new PublicDeliveryProductDTO()
         .id(product.getId())
+        .unit(ProductUnitDTO.fromValue(product.getUnit().name()))
         .description(product.getDescription())
         .category(
             product.getCategory() == null || product.getCategory().isBlank()

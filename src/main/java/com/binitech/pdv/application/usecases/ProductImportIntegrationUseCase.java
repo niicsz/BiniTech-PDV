@@ -213,7 +213,7 @@ public class ProductImportIntegrationUseCase implements ProductImportIntegration
     product.setDescription(command.name());
     product.setPrice(command.price().doubleValue());
     product.setCostPrice(command.cost() == null ? 0 : command.cost().doubleValue());
-    product.setStockQuantity(command.stockQuantity());
+    product.setStockQuantity(Quantity.of(command.stockQuantity()));
     product.setCategory(command.category());
     product.setActive(command.active() == null || command.active());
     product.setUserId(identity.userId());
@@ -230,8 +230,10 @@ public class ProductImportIntegrationUseCase implements ProductImportIntegration
     if (fields.contains(UpdateField.CATEGORY)) product.setCategory(command.category());
     if (fields.contains(UpdateField.ACTIVE) && command.active() != null)
       product.setActive(command.active());
-    if (stockMode == StockMode.REPLACE) product.setStockQuantity(command.stockQuantity());
-    else if (stockMode == StockMode.INCREMENT) product.increaseStock(command.stockQuantity());
+    if (stockMode == StockMode.REPLACE)
+      product.setStockQuantity(Quantity.of(command.stockQuantity()));
+    else if (stockMode == StockMode.INCREMENT)
+      product.increaseStock(Quantity.of(command.stockQuantity()));
   }
 
   private ImportProduct toImportProduct(Product p) {
@@ -241,7 +243,7 @@ public class ProductImportIntegrationUseCase implements ProductImportIntegration
         p.getDescription(),
         BigDecimal.valueOf(p.getPrice()),
         BigDecimal.valueOf(p.getCostPrice()),
-        p.getStockQuantity(),
+        p.getStockQuantity().intValue(),
         p.getCategory(),
         p.isActive(),
         p.getUserId());

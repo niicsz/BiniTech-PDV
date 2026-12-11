@@ -8,11 +8,13 @@ import com.binitech.pdv.adapters.inbound.web.generated.model.RefundMethodEnum;
 import com.binitech.pdv.adapters.inbound.web.generated.model.SaleDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.SaleStatusEnum;
 import com.binitech.pdv.domain.Payment;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.SaleReturnRequest;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.RefundMethod;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +27,7 @@ class WebMapperSaleReturnTest {
   private final WebMapper mapper = new WebMapperImpl();
 
   private CreateSaleItemDTO item(String productId, int quantity) {
-    return new CreateSaleItemDTO().productId(productId).quantity(quantity);
+    return new CreateSaleItemDTO().productId(productId).quantity(BigDecimal.valueOf(quantity));
   }
 
   @Test
@@ -40,7 +42,9 @@ class WebMapperSaleReturnTest {
 
     SaleReturnRequest request = mapper.toDomain(dto);
 
-    assertThat(request.quantities()).containsEntry("p1", 3).containsEntry("p2", 1);
+    assertThat(request.quantities())
+        .containsEntry("p1", BigDecimal.valueOf(3))
+        .containsEntry("p2", BigDecimal.valueOf(1));
     assertThat(request.refundMethod()).isEqualTo(RefundMethod.DEBIT_CARD);
     assertThat(request.restock()).isTrue();
     assertThat(mapper.toDomain(dto.restock(false)).restock()).isFalse();
@@ -54,7 +58,7 @@ class WebMapperSaleReturnTest {
     sale.recalculateTotal();
     sale.setPayments(new ArrayList<>(List.of(new Payment(PaymentMethod.CASH, 10.0))));
     sale.registerReturn(
-        new SaleReturnRequest(Map.of("p1", 1), RefundMethod.CASH, null, true),
+        new SaleReturnRequest(Map.of("p1", Quantity.of(1)), RefundMethod.CASH, null, true),
         "r1",
         "u1",
         LocalDateTime.of(2026, 11, 1, 9, 0));

@@ -16,6 +16,7 @@ import com.binitech.pdv.domain.Money;
 import com.binitech.pdv.domain.Payment;
 import com.binitech.pdv.domain.PixCharge;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.Tenant;
@@ -29,6 +30,7 @@ import com.binitech.pdv.utils.enums.DeliveryPaymentMethod;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.Role;
 import com.binitech.pdv.utils.enums.TenantStatus;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -322,7 +324,7 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
     for (DeliveryOrderItem item : order.getItems()) {
       SaleItem saleItem = new SaleItem();
       saleItem.setProductId(item.productId());
-      saleItem.setQuantity(item.quantity());
+      saleItem.setQuantity(Quantity.of(item.quantity()));
       saleItems.add(saleItem);
     }
     sale.setItems(saleItems);
@@ -360,10 +362,10 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
               .filter(Product::isDeliveryVisible)
               .orElseThrow(
                   () -> new BusinessException("Um dos produtos não está mais disponível."));
-      if (product.getStockQuantity() < total.getValue()) {
+      if (product.getStockQuantity().compareTo(Quantity.of(total.getValue())) < 0) {
         throw new BusinessException(
             "Temos só "
-                + Math.max(0, product.getStockQuantity())
+                + Quantity.format(product.getStockQuantity().max(BigDecimal.ZERO))
                 + " de "
                 + product.getDescription()
                 + ".");

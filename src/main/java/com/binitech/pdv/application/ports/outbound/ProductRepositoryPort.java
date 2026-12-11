@@ -1,6 +1,7 @@
 package com.binitech.pdv.application.ports.outbound;
 
 import com.binitech.pdv.domain.Product;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -37,9 +38,9 @@ public interface ProductRepositoryPort {
 
   List<Product> findDeliveryCatalog(String tenantId);
 
-  boolean decreaseStock(String productId, String tenantId, int quantity);
+  boolean decreaseStock(String productId, String tenantId, BigDecimal quantity);
 
-  int decreaseStockUpTo(String productId, String tenantId, int quantity);
+  BigDecimal decreaseStockUpTo(String productId, String tenantId, BigDecimal quantity);
 
-  boolean increaseStock(String productId, String tenantId, int quantity);
+  boolean increaseStock(String productId, String tenantId, BigDecimal quantity);
 }

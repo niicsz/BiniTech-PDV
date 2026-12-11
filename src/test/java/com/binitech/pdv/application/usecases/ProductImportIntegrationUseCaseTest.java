@@ -8,6 +8,7 @@ import com.binitech.pdv.application.ports.inbound.ProductImportIntegrationUseCas
 import com.binitech.pdv.application.ports.outbound.*;
 import com.binitech.pdv.application.ports.outbound.ProductImportReceiptRepositoryPort.Receipt;
 import com.binitech.pdv.domain.*;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.utils.enums.*;
 import java.math.BigDecimal;
@@ -71,7 +72,7 @@ class ProductImportIntegrationUseCaseTest {
     Product created = (Product) captor.getValue().getFirst();
     assertEquals("tenant-a", created.getTenantId());
     assertEquals("user-a", created.getUserId());
-    assertEquals(25, created.getStockQuantity());
+    assertEquals(Quantity.of(25), created.getStockQuantity());
   }
 
   @Test
@@ -86,7 +87,7 @@ class ProductImportIntegrationUseCaseTest {
         StockMode.REPLACE,
         EnumSet.of(UpdateField.PRICE),
         List.of(command("job:2", 2, "789", 4)));
-    assertEquals(4, existing.getStockQuantity());
+    assertEquals(Quantity.of(4), existing.getStockQuantity());
     assertEquals(19.90, existing.getPrice());
 
     reset(receipts);
@@ -98,7 +99,7 @@ class ProductImportIntegrationUseCaseTest {
         StockMode.INCREMENT,
         Set.of(),
         List.of(command("job:3", 3, "789", 3)));
-    assertEquals(7, existing.getStockQuantity());
+    assertEquals(Quantity.of(7), existing.getStockQuantity());
   }
 
   @Test
@@ -116,7 +117,7 @@ class ProductImportIntegrationUseCaseTest {
             List.of(command("job:2", 2, "789", 2)));
 
     assertEquals(ResultAction.IGNORED, result.getFirst().action());
-    assertEquals(10, existing.getStockQuantity());
+    assertEquals(Quantity.of(10), existing.getStockQuantity());
   }
 
   @Test
@@ -191,7 +192,7 @@ class ProductImportIntegrationUseCaseTest {
     product.setDescription("Atual");
     product.setPrice(9.90);
     product.setCostPrice(5);
-    product.setStockQuantity(stockQuantity);
+    product.setStockQuantity(Quantity.of(stockQuantity));
     product.setActive(true);
     product.setCategory("Geral");
     product.setUserId(ownerId);

@@ -3,7 +3,6 @@ package com.binitech.pdv.application.usecases;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -15,11 +14,13 @@ import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.domain.Payment;
 import com.binitech.pdv.domain.PreSale;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.PreSaleStatus;
+import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,7 +59,7 @@ class SalePreSaleLinkTest {
     product.setDescription("Pão francês");
     product.setPrice(1.5);
     product.setCostPrice(0.8);
-    product.setStockQuantity(100);
+    product.setStockQuantity(Quantity.of(100));
     product.setActive(true);
     product.setTenantId("t1");
     return product;
@@ -77,7 +78,7 @@ class SalePreSaleLinkTest {
     Sale sale = new Sale();
     SaleItem item = new SaleItem();
     item.setProductId("p1");
-    item.setQuantity(10);
+    item.setQuantity(Quantity.of(10));
     sale.setItems(new ArrayList<>(List.of(item)));
     sale.setPayments(new ArrayList<>(List.of(new Payment(PaymentMethod.CASH, 15.0))));
     sale.setPreSaleId(preSaleId);
@@ -88,7 +89,8 @@ class SalePreSaleLinkTest {
   @DisplayName("Venda com comanda aberta baixa a comanda e guarda o vínculo nos dois lados")
   void paysOpenPreSale() {
     when(productRepository.findById("p1")).thenReturn(Optional.of(product()));
-    when(productRepository.decreaseStock(eq("p1"), eq("t1"), anyInt())).thenReturn(true);
+    when(productRepository.decreaseStock(eq("p1"), eq("t1"), any(BigDecimal.class)))
+        .thenReturn(true);
     when(preSales.findByIdAndTenantId("c1", "t1"))
         .thenReturn(Optional.of(preSale(PreSaleStatus.OPEN)));
     when(preSales.close(eq("c1"), eq("t1"), eq(PreSaleStatus.PAID), any())).thenReturn(true);
@@ -119,7 +121,7 @@ class SalePreSaleLinkTest {
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("#42 já foi paga");
     verify(saleRepository, never()).save(any());
-    verify(productRepository, never()).decreaseStock(any(), any(), anyInt());
+    verify(productRepository, never()).decreaseStock(any(), any(), any(BigDecimal.class));
   }
 
   @Test
@@ -142,7 +144,8 @@ class SalePreSaleLinkTest {
   @DisplayName("Sem estoque, a comanda volta a ficar aberta para tentar de novo")
   void reopensPreSaleWhenStockFails() {
     when(productRepository.findById("p1")).thenReturn(Optional.of(product()));
-    when(productRepository.decreaseStock(eq("p1"), eq("t1"), anyInt())).thenReturn(false);
+    when(productRepository.decreaseStock(eq("p1"), eq("t1"), any(BigDecimal.class)))
+        .thenReturn(false);
     when(preSales.findByIdAndTenantId("c1", "t1"))
         .thenReturn(Optional.of(preSale(PreSaleStatus.OPEN)));
     when(preSales.close(eq("c1"), eq("t1"), eq(PreSaleStatus.PAID), any())).thenReturn(true);
@@ -159,7 +162,8 @@ class SalePreSaleLinkTest {
   @DisplayName("Se salvar a venda falhar, devolve o estoque e reabre a comanda")
   void reopensPreSaleWhenSaveFails() {
     when(productRepository.findById("p1")).thenReturn(Optional.of(product()));
-    when(productRepository.decreaseStock(eq("p1"), eq("t1"), anyInt())).thenReturn(true);
+    when(productRepository.decreaseStock(eq("p1"), eq("t1"), any(BigDecimal.class)))
+        .thenReturn(true);
     when(preSales.findByIdAndTenantId("c1", "t1"))
         .thenReturn(Optional.of(preSale(PreSaleStatus.OPEN)));
     when(preSales.close(eq("c1"), eq("t1"), eq(PreSaleStatus.PAID), any())).thenReturn(true);
@@ -169,7 +173,7 @@ class SalePreSaleLinkTest {
 
     assertThatThrownBy(() -> useCase.createSale(request, "u1", "t1"))
         .isInstanceOf(IllegalStateException.class);
-    verify(productRepository).increaseStock("p1", "t1", 10);
+    verify(productRepository).increaseStock("p1", "t1", Quantity.of(10));
     verify(preSales).reopen("c1", "t1");
   }
 
@@ -177,7 +181,8 @@ class SalePreSaleLinkTest {
   @DisplayName("Pix já recebido registra a venda mesmo se a comanda tiver sido paga em outro caixa")
   void confirmedPaymentStillRegistersSale() {
     when(productRepository.findById("p1")).thenReturn(Optional.of(product()));
-    when(productRepository.decreaseStock(eq("p1"), eq("t1"), anyInt())).thenReturn(true);
+    when(productRepository.decreaseStock(eq("p1"), eq("t1"), any(BigDecimal.class)))
+        .thenReturn(true);
     when(preSales.findByIdAndTenantId("c1", "t1"))
         .thenReturn(Optional.of(preSale(PreSaleStatus.PAID)));
     when(saleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -208,7 +213,8 @@ class SalePreSaleLinkTest {
   @DisplayName("Venda comum, sem comanda, não consulta comandas")
   void saleWithoutPreSale() {
     when(productRepository.findById("p1")).thenReturn(Optional.of(product()));
-    when(productRepository.decreaseStock(eq("p1"), eq("t1"), anyInt())).thenReturn(true);
+    when(productRepository.decreaseStock(eq("p1"), eq("t1"), any(BigDecimal.class)))
+        .thenReturn(true);
     when(saleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
     Sale saved = useCase.createSale(saleRequest(" "), "u1", "t1");

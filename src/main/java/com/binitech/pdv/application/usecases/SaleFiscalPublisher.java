@@ -5,6 +5,7 @@ import com.binitech.pdv.application.ports.outbound.SaleEventPublisherPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.domain.Payment;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleCompletedEvent;
 import com.binitech.pdv.domain.SaleItem;
@@ -108,12 +109,13 @@ public class SaleFiscalPublisher {
         .distinct()
         .allMatch(
             productId ->
-                upToThis.stream()
-                        .flatMap(r -> r.getItems().stream())
-                        .filter(i -> productId.equals(i.getProductId()))
-                        .mapToInt(SaleItem::getQuantity)
-                        .sum()
-                    >= sale.soldQuantity(productId));
+                Quantity.sum(
+                            upToThis.stream()
+                                .flatMap(r -> r.getItems().stream())
+                                .filter(i -> productId.equals(i.getProductId()))
+                                .map(SaleItem::getQuantity))
+                        .compareTo(sale.soldQuantity(productId))
+                    >= 0);
   }
 
   SaleCompletedEvent toEvent(Sale sale, Map<String, Product> knownProducts) {
@@ -145,8 +147,8 @@ public class SaleFiscalPublisher {
         product == null ? null : product.getNcm(),
         product == null ? null : product.getCfop(),
         product == null ? null : product.getCsosn(),
-        "UN",
-        BigDecimal.valueOf(item.getQuantity()),
+        item.getUnit().name(),
+        Quantity.orZero(item.getQuantity()),
         money(item.getUnitPrice()),
         money(item.getSubtotal()),
         money(item.getDiscount()),

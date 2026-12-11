@@ -2,13 +2,13 @@ package com.binitech.pdv.application.usecases;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.domain.Payment;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.SaleReturnRequest;
@@ -19,6 +19,7 @@ import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.RefundMethod;
 import com.binitech.pdv.utils.enums.Role;
 import com.binitech.pdv.utils.enums.SaleStatus;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -56,7 +57,7 @@ class SaleUseCaseImplTest {
     p.setDescription("Produto " + id);
     p.setPrice(10.0);
     p.setCostPrice(5.0);
-    p.setStockQuantity(stock);
+    p.setStockQuantity(Quantity.of(stock));
     p.setActive(active);
     p.setUserId("user1");
     p.setTenantId(tenantId);
@@ -67,7 +68,7 @@ class SaleUseCaseImplTest {
     Sale sale = new Sale();
     SaleItem item = new SaleItem();
     item.setProductId(productId);
-    item.setQuantity(quantity);
+    item.setQuantity(Quantity.of(quantity));
     sale.setItems(new ArrayList<>(List.of(item)));
     sale.setPayments(new ArrayList<>(List.of(new Payment(PaymentMethod.CASH, quantity * 10.0))));
     return sale;
@@ -82,7 +83,7 @@ class SaleUseCaseImplTest {
     void createSale_keepsAlphanumericCustomerDocument() {
       Product product = createProduct("p1", "tenant1", true, 10);
       when(productRepository.findById("p1")).thenReturn(Optional.of(product));
-      when(productRepository.decreaseStock("p1", "tenant1", 1)).thenReturn(true);
+      when(productRepository.decreaseStock("p1", "tenant1", Quantity.of(1))).thenReturn(true);
       when(saleRepository.save(any(Sale.class))).thenAnswer(inv -> inv.getArgument(0));
 
       Sale cnpj = createValidSale("p1", 1);
@@ -106,7 +107,7 @@ class SaleUseCaseImplTest {
       Sale sale = createValidSale("p1", 2);
 
       when(productRepository.findById("p1")).thenReturn(Optional.of(product));
-      when(productRepository.decreaseStock("p1", "tenant1", 2)).thenReturn(true);
+      when(productRepository.decreaseStock("p1", "tenant1", Quantity.of(2))).thenReturn(true);
       when(saleRepository.save(any(Sale.class)))
           .thenAnswer(
               inv -> {
@@ -121,7 +122,7 @@ class SaleUseCaseImplTest {
       assertEquals("user1", result.getUserId());
       assertEquals("tenant1", result.getTenantId());
       verify(productRepository, times(1)).findById("p1");
-      verify(productRepository).decreaseStock("p1", "tenant1", 2);
+      verify(productRepository).decreaseStock("p1", "tenant1", Quantity.of(2));
       verify(productRepository, never()).save(any());
       verify(saleRepository).save(sale);
     }
@@ -134,7 +135,8 @@ class SaleUseCaseImplTest {
       sale.setSkipStockValidation(true);
 
       when(productRepository.findById("p1")).thenReturn(Optional.of(product));
-      when(productRepository.decreaseStockUpTo("p1", "tenant1", 5)).thenReturn(1);
+      when(productRepository.decreaseStockUpTo("p1", "tenant1", Quantity.of(5)))
+          .thenReturn(Quantity.of(1));
       when(saleRepository.save(any(Sale.class)))
           .thenAnswer(
               inv -> {
@@ -146,8 +148,8 @@ class SaleUseCaseImplTest {
       Sale result = saleUseCase.createSale(sale, "user1", "tenant1");
 
       assertNotNull(result.getId());
-      verify(productRepository).decreaseStockUpTo("p1", "tenant1", 5);
-      verify(productRepository, never()).decreaseStock(any(), any(), anyInt());
+      verify(productRepository).decreaseStockUpTo("p1", "tenant1", Quantity.of(5));
+      verify(productRepository, never()).decreaseStock(any(), any(), any(BigDecimal.class));
     }
 
     @Test
@@ -157,16 +159,16 @@ class SaleUseCaseImplTest {
       Sale sale = createValidSale("p1", 2);
       SaleItem again = new SaleItem();
       again.setProductId("p1");
-      again.setQuantity(3);
+      again.setQuantity(Quantity.of(3));
       sale.getItems().add(again);
       sale.setPayments(new ArrayList<>(List.of(new Payment(PaymentMethod.CASH, 50.0))));
       when(productRepository.findById("p1")).thenReturn(Optional.of(product));
-      when(productRepository.decreaseStock("p1", "tenant1", 5)).thenReturn(true);
+      when(productRepository.decreaseStock("p1", "tenant1", Quantity.of(5))).thenReturn(true);
       when(saleRepository.save(any(Sale.class))).thenAnswer(inv -> inv.getArgument(0));
 
       saleUseCase.createSale(sale, "user1", "tenant1");
 
-      verify(productRepository).decreaseStock("p1", "tenant1", 5);
+      verify(productRepository).decreaseStock("p1", "tenant1", Quantity.of(5));
     }
 
     @Test
@@ -177,20 +179,20 @@ class SaleUseCaseImplTest {
       Sale sale = createValidSale("p1", 2);
       SaleItem other = new SaleItem();
       other.setProductId("p2");
-      other.setQuantity(1);
+      other.setQuantity(Quantity.of(1));
       sale.getItems().add(other);
       sale.setPayments(new ArrayList<>(List.of(new Payment(PaymentMethod.CASH, 30.0))));
       when(productRepository.findById("p1")).thenReturn(Optional.of(first));
       when(productRepository.findById("p2")).thenReturn(Optional.of(second));
-      when(productRepository.decreaseStock("p1", "tenant1", 2)).thenReturn(true);
-      when(productRepository.decreaseStock("p2", "tenant1", 1)).thenReturn(false);
+      when(productRepository.decreaseStock("p1", "tenant1", Quantity.of(2))).thenReturn(true);
+      when(productRepository.decreaseStock("p2", "tenant1", Quantity.of(1))).thenReturn(false);
 
       BusinessException ex =
           assertThrows(
               BusinessException.class, () -> saleUseCase.createSale(sale, "user1", "tenant1"));
 
       assertTrue(ex.getMessage().contains("Estoque insuficiente para 'Produto p2'"));
-      verify(productRepository).increaseStock("p1", "tenant1", 2);
+      verify(productRepository).increaseStock("p1", "tenant1", Quantity.of(2));
       verify(saleRepository, never()).save(any());
     }
 
@@ -200,13 +202,13 @@ class SaleUseCaseImplTest {
       Product product = createProduct("p1", "tenant1", true, 10);
       Sale sale = createValidSale("p1", 2);
       when(productRepository.findById("p1")).thenReturn(Optional.of(product));
-      when(productRepository.decreaseStock("p1", "tenant1", 2)).thenReturn(true);
+      when(productRepository.decreaseStock("p1", "tenant1", Quantity.of(2))).thenReturn(true);
       when(saleRepository.save(any(Sale.class))).thenThrow(new IllegalStateException("mongo fora"));
 
       assertThrows(
           IllegalStateException.class, () -> saleUseCase.createSale(sale, "user1", "tenant1"));
 
-      verify(productRepository).increaseStock("p1", "tenant1", 2);
+      verify(productRepository).increaseStock("p1", "tenant1", Quantity.of(2));
     }
 
     @Test
@@ -451,7 +453,8 @@ class SaleUseCaseImplTest {
     }
 
     private SaleReturnRequest request(boolean restock) {
-      return new SaleReturnRequest(Map.of("p1", 2), RefundMethod.CASH, "Defeito", restock);
+      return new SaleReturnRequest(
+          Map.of("p1", Quantity.of(2)), RefundMethod.CASH, "Defeito", restock);
     }
 
     @Test
@@ -460,7 +463,7 @@ class SaleUseCaseImplTest {
       Sale sale = storedSale();
       when(saleRepository.findById("s1")).thenReturn(Optional.of(sale));
       when(saleRepository.appendReturn(sale, 0)).thenReturn(true);
-      when(productRepository.increaseStock("p1", "tenant1", 2)).thenReturn(true);
+      when(productRepository.increaseStock("p1", "tenant1", Quantity.of(2))).thenReturn(true);
 
       Sale result =
           saleUseCase.registerReturn("s1", request(true), "admin", "tenant1", Role.TENANT_ADMIN);
@@ -469,7 +472,7 @@ class SaleUseCaseImplTest {
       assertEquals(20.0, result.getReturnedAmount());
       assertEquals(1, result.getReturnsVersion());
       assertEquals("admin", result.getReturns().get(0).getUserId());
-      verify(productRepository).increaseStock("p1", "tenant1", 2);
+      verify(productRepository).increaseStock("p1", "tenant1", Quantity.of(2));
       verify(productRepository, never()).save(any());
     }
 
@@ -491,7 +494,7 @@ class SaleUseCaseImplTest {
       Sale sale = storedSale();
       when(saleRepository.findById("s1")).thenReturn(Optional.of(sale));
       when(saleRepository.appendReturn(sale, 0)).thenReturn(true);
-      when(productRepository.increaseStock("p1", "tenant1", 2)).thenReturn(false);
+      when(productRepository.increaseStock("p1", "tenant1", Quantity.of(2))).thenReturn(false);
 
       Sale result =
           saleUseCase.registerReturn("s1", request(true), "admin", "tenant1", Role.TENANT_ADMIN);

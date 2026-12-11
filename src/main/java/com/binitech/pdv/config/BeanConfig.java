@@ -34,6 +34,7 @@ import com.binitech.pdv.application.ports.outbound.ProductImportReceiptRepositor
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SaleEventPublisherPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.ScaleSettingsRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantDataPurgePort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
@@ -82,9 +83,12 @@ public class BeanConfig {
 
   @Bean
   public ProductUseCasePort productUseCasePort(
-      ProductRepositoryPort productRepositoryPort, TenantRepositoryPort tenantRepositoryPort) {
+      ProductRepositoryPort productRepositoryPort,
+      TenantRepositoryPort tenantRepositoryPort,
+      ScaleSettingsRepositoryPort scaleSettingsRepositoryPort) {
     log.info("Configurando ProductUseCasePort");
-    return new ProductUseCaseImpl(productRepositoryPort, tenantRepositoryPort);
+    return new ProductUseCaseImpl(
+        productRepositoryPort, tenantRepositoryPort, scaleSettingsRepositoryPort);
   }
 
   @Bean
