@@ -1,6 +1,8 @@
 package com.binitech.pdv.application.ports.inbound;
 
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.ScaleLabelMatch;
+import com.binitech.pdv.domain.ScaleSettings;
 import com.binitech.pdv.utils.enums.Role;
 import java.util.List;
 
@@ -21,6 +23,12 @@ public interface ProductUseCasePort {
   Product findById(String id, String tenantId);
 
   Product findByBarcode(String barcode, String tenantId);
+
+  ScaleSettings scaleSettings(String tenantId);
+
+  ScaleSettings updateScaleSettings(ScaleSettings settings, String tenantId, Role role);
+
+  ScaleLabelMatch findByScaleLabel(String barcode, String tenantId);
 
   List<Product> listAll(String tenantId);
 

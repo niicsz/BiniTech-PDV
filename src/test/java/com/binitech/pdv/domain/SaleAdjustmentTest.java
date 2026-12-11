@@ -80,13 +80,13 @@ class SaleAdjustmentTest {
 
     SaleReturn first =
         sale.registerReturn(
-            new SaleReturnRequest(Map.of("a", 1), RefundMethod.CASH, null, true),
+            new SaleReturnRequest(Map.of("a", Quantity.of(1)), RefundMethod.CASH, null, true),
             "r1",
             "u1",
             LocalDateTime.now());
     SaleReturn second =
         sale.registerReturn(
-            new SaleReturnRequest(Map.of("a", 2), RefundMethod.CASH, null, true),
+            new SaleReturnRequest(Map.of("a", Quantity.of(2)), RefundMethod.CASH, null, true),
             "r2",
             "u1",
             LocalDateTime.now());

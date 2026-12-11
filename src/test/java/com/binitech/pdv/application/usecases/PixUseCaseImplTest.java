@@ -23,6 +23,7 @@ import com.binitech.pdv.application.ports.outbound.PixSettingsRepositoryPort;
 import com.binitech.pdv.domain.Payment;
 import com.binitech.pdv.domain.PixCharge;
 import com.binitech.pdv.domain.PixSettings;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.exception.BusinessException;
@@ -91,7 +92,7 @@ class PixUseCaseImplTest {
     Sale sale = new Sale();
     SaleItem item = new SaleItem();
     item.setProductId("p1");
-    item.setQuantity(2);
+    item.setQuantity(Quantity.of(2));
     sale.setItems(new ArrayList<>(List.of(item)));
     List<Payment> payments = new ArrayList<>();
     if (pix > 0) payments.add(new Payment(PaymentMethod.PIX, pix));

@@ -26,6 +26,7 @@ import com.binitech.pdv.domain.DeliveryOrderItem;
 import com.binitech.pdv.domain.DeliveryStore;
 import com.binitech.pdv.domain.PixCharge;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
@@ -117,7 +118,7 @@ class DeliveryUseCaseImplTest {
     p.setId(id);
     p.setDescription(description);
     p.setPrice(price);
-    p.setStockQuantity(stock);
+    p.setStockQuantity(Quantity.of(stock));
     p.setTenantId(TENANT);
     p.setActive(true);
     p.setDeliveryVisible(true);
@@ -444,7 +445,7 @@ class DeliveryUseCaseImplTest {
     verify(sales).createSale(captor.capture(), eq("user-1"), eq(TENANT));
     Sale created = captor.getValue();
     assertEquals(1, created.getItems().size());
-    assertEquals(2, created.getItems().get(0).getQuantity());
+    assertEquals(Quantity.of(2), created.getItems().get(0).getQuantity());
     assertEquals(PaymentMethod.DEBIT_CARD, created.getPayments().get(0).getMethod());
     assertEquals(25.0, created.getPayments().get(0).getAmount());
     assertEquals("Ana Souza", created.getCustomerName());

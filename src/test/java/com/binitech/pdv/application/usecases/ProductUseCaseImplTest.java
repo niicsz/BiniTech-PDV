@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
@@ -39,7 +40,7 @@ class ProductUseCaseImplTest {
     p.setDescription("Produto " + id);
     p.setPrice(10.0);
     p.setCostPrice(5.0);
-    p.setStockQuantity(100);
+    p.setStockQuantity(Quantity.of(100));
     p.setUserId(userId);
     p.setTenantId(tenantId);
     p.setActive(true);

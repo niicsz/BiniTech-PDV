@@ -8,6 +8,7 @@ import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.config.JwtTokenProvider;
 import com.binitech.pdv.domain.*;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.Role;
 import java.time.LocalDate;
@@ -93,7 +94,7 @@ class SaleControllerIT {
     product.setDescription("Produto " + barcode);
     product.setPrice(10.0);
     product.setCostPrice(5.0);
-    product.setStockQuantity(100);
+    product.setStockQuantity(Quantity.of(100));
     product.setActive(true);
     product.setUserId(operatorUser.getId());
     product.setCategory("GERAL");
@@ -182,7 +183,7 @@ class SaleControllerIT {
     @DisplayName("Criar venda com estoque insuficiente deve retornar 400")
     void createSale_withInsufficientStock_shouldReturn400() throws Exception {
       Product product = createAndSaveProduct("LOW_STOCK_" + System.currentTimeMillis());
-      product.setStockQuantity(1);
+      product.setStockQuantity(Quantity.of(1));
       productRepository.save(product);
 
       mockMvc

@@ -2,6 +2,7 @@ package com.binitech.pdv.domain;
 
 import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.utils.enums.PaymentMethod;
+import com.binitech.pdv.utils.enums.ProductUnit;
 import com.binitech.pdv.utils.enums.RefundMethod;
 import com.binitech.pdv.utils.enums.SaleStatus;
 import java.math.BigDecimal;
@@ -51,19 +52,19 @@ public class Sale {
     this.returns = new ArrayList<>();
   }
 
-  public int soldQuantity(String productId) {
-    return items.stream()
-        .filter(i -> Objects.equals(i.getProductId(), productId))
-        .mapToInt(SaleItem::getQuantity)
-        .sum();
+  public BigDecimal soldQuantity(String productId) {
+    return Quantity.sum(
+        items.stream()
+            .filter(i -> Objects.equals(i.getProductId(), productId))
+            .map(SaleItem::getQuantity));
   }
 
-  public int returnedQuantity(String productId) {
-    return returns.stream()
-        .flatMap(r -> r.getItems().stream())
-        .filter(i -> Objects.equals(i.getProductId(), productId))
-        .mapToInt(SaleItem::getQuantity)
-        .sum();
+  public BigDecimal returnedQuantity(String productId) {
+    return Quantity.sum(
+        returns.stream()
+            .flatMap(r -> r.getItems().stream())
+            .filter(i -> Objects.equals(i.getProductId(), productId))
+            .map(SaleItem::getQuantity));
   }
 
   public boolean hasOpenCrediario() {
@@ -81,7 +82,7 @@ public class Sale {
       throw new BusinessException("Informe a forma de reembolso.");
     }
     validateRefundMethod(request.refundMethod());
-    Map<String, Integer> quantities = normalizeQuantities(request.quantities());
+    Map<String, BigDecimal> quantities = normalizeQuantities(request.quantities());
 
     SaleReturn saleReturn = new SaleReturn();
     saleReturn.setId(returnId);
@@ -90,15 +91,12 @@ public class Sale {
     saleReturn.setRefundMethod(request.refundMethod());
     saleReturn.setReason(blankToNull(request.reason()));
     saleReturn.setRestocked(request.restock());
-    for (Map.Entry<String, Integer> entry : quantities.entrySet()) {
+    for (Map.Entry<String, BigDecimal> entry : quantities.entrySet()) {
       saleReturn.getItems().add(returnItem(entry.getKey(), entry.getValue()));
     }
     saleReturn.setRefundAmount(
         Money.sum(saleReturn.getItems().stream().map(SaleItem::netSubtotal)));
-    saleReturn.setRefundCost(
-        Money.sum(
-            saleReturn.getItems().stream()
-                .map(i -> Money.multiply(i.getCostPrice(), i.getQuantity()))));
+    saleReturn.setRefundCost(Money.sum(saleReturn.getItems().stream().map(SaleItem::cost)));
 
     returns.add(saleReturn);
     returnedAmount = Money.sum(returns.stream().map(SaleReturn::getRefundAmount));
@@ -118,27 +116,28 @@ public class Sale {
     }
   }
 
-  private Map<String, Integer> normalizeQuantities(Map<String, Integer> requested) {
+  private Map<String, BigDecimal> normalizeQuantities(Map<String, BigDecimal> requested) {
     if (requested == null || requested.isEmpty()) {
       throw new BusinessException("Escolha ao menos um item para devolver.");
     }
-    Map<String, Integer> quantities = new LinkedHashMap<>();
-    for (Map.Entry<String, Integer> entry : requested.entrySet()) {
-      int quantity = entry.getValue() == null ? 0 : entry.getValue();
-      if (quantity <= 0) {
+    Map<String, BigDecimal> quantities = new LinkedHashMap<>();
+    for (Map.Entry<String, BigDecimal> entry : requested.entrySet()) {
+      BigDecimal quantity = entry.getValue();
+      if (quantity == null || quantity.signum() <= 0) {
         continue;
       }
       String productId = entry.getKey();
-      int sold = soldQuantity(productId);
-      if (sold == 0) {
+      BigDecimal sold = soldQuantity(productId);
+      if (sold.signum() == 0) {
         throw new BusinessException("O produto informado não faz parte desta venda.");
       }
-      int available = sold - returnedQuantity(productId);
-      if (quantity > available) {
+      quantity = Quantity.require(quantity, unitOf(productId), descriptionOf(productId));
+      BigDecimal available = sold.subtract(returnedQuantity(productId));
+      if (quantity.compareTo(available) > 0) {
         throw new BusinessException(
             String.format(
-                "Quantidade maior que a disponível para devolução de '%s'. Disponível: %d",
-                descriptionOf(productId), available));
+                "Quantidade maior que a disponível para devolução de '%s'. Disponível: %s",
+                descriptionOf(productId), Quantity.format(available)));
       }
       quantities.put(productId, quantity);
     }
@@ -148,7 +147,7 @@ public class Sale {
     return quantities;
   }
 
-  private SaleItem returnItem(String productId, int quantity) {
+  private SaleItem returnItem(String productId, BigDecimal quantity) {
     SaleItem sold =
         items.stream()
             .filter(i -> Objects.equals(i.getProductId(), productId))
@@ -161,21 +160,23 @@ public class Sale {
             quantity,
             sold.getUnitPrice(),
             sold.getCostPrice());
+    returned.setUnit(sold.getUnit());
     returned.setDiscount(returnShare(productId, quantity, SaleItem::getDiscount));
     returned.setSurcharge(returnShare(productId, quantity, SaleItem::getSurcharge));
     return returned;
   }
 
-  private double returnShare(String productId, int quantity, ToDoubleFunction<SaleItem> value) {
+  private double returnShare(
+      String productId, BigDecimal quantity, ToDoubleFunction<SaleItem> value) {
     BigDecimal sold = productValue(items.stream(), productId, value);
     BigDecimal alreadyReturned =
         productValue(returns.stream().flatMap(r -> r.getItems().stream()), productId, value);
-    int available = soldQuantity(productId) - returnedQuantity(productId);
-    if (quantity >= available) {
+    BigDecimal available = soldQuantity(productId).subtract(returnedQuantity(productId));
+    if (quantity.compareTo(available) >= 0) {
       return sold.subtract(alreadyReturned).max(BigDecimal.ZERO).doubleValue();
     }
-    return sold.multiply(BigDecimal.valueOf(quantity))
-        .divide(BigDecimal.valueOf(soldQuantity(productId)), 2, RoundingMode.HALF_UP)
+    return sold.multiply(quantity)
+        .divide(soldQuantity(productId), 2, RoundingMode.HALF_UP)
         .doubleValue();
   }
 
@@ -187,10 +188,19 @@ public class Sale {
         .reduce(BigDecimal.ZERO, BigDecimal::add);
   }
 
+  private ProductUnit unitOf(String productId) {
+    return items.stream()
+        .filter(i -> Objects.equals(i.getProductId(), productId))
+        .map(SaleItem::getUnit)
+        .findFirst()
+        .orElse(ProductUnit.UN);
+  }
+
   private String descriptionOf(String productId) {
     return items.stream()
         .filter(i -> Objects.equals(i.getProductId(), productId))
         .map(SaleItem::getProductDescription)
+        .filter(Objects::nonNull)
         .findFirst()
         .orElse(productId);
   }
@@ -199,7 +209,7 @@ public class Sale {
     return items.stream()
         .map(SaleItem::getProductId)
         .distinct()
-        .allMatch(productId -> returnedQuantity(productId) >= soldQuantity(productId));
+        .allMatch(productId -> returnedQuantity(productId).compareTo(soldQuantity(productId)) >= 0);
   }
 
   private static String blankToNull(String value) {
@@ -222,8 +232,7 @@ public class Sale {
     allocateAdjustments();
     this.totalAmount =
         Money.of(itemsTotal).subtract(Money.of(discount)).add(Money.of(surcharge)).doubleValue();
-    this.totalCost =
-        Money.sum(items.stream().map(i -> Money.multiply(i.getCostPrice(), i.getQuantity())));
+    this.totalCost = Money.sum(items.stream().map(SaleItem::cost));
   }
 
   private void allocateAdjustments() {

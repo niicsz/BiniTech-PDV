@@ -2,14 +2,24 @@ package com.binitech.pdv.application.usecases;
 
 import com.binitech.pdv.application.ports.inbound.ProductUseCasePort;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.ScaleSettingsRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.domain.Barcode;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Quantity;
+import com.binitech.pdv.domain.ScaleLabel;
+import com.binitech.pdv.domain.ScaleLabelMatch;
+import com.binitech.pdv.domain.ScaleSettings;
 import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
+import com.binitech.pdv.utils.enums.ProductUnit;
 import com.binitech.pdv.utils.enums.Role;
+import com.binitech.pdv.utils.enums.ScaleLabelValue;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -24,15 +34,24 @@ public class ProductUseCaseImpl implements ProductUseCasePort {
 
   private final ProductRepositoryPort productRepository;
   private final TenantRepositoryPort tenantRepository;
+  private final ScaleSettingsRepositoryPort scaleSettingsRepository;
 
   public ProductUseCaseImpl(ProductRepositoryPort productRepository) {
-    this(productRepository, null);
+    this(productRepository, null, null);
   }
 
   public ProductUseCaseImpl(
       ProductRepositoryPort productRepository, TenantRepositoryPort tenantRepository) {
+    this(productRepository, tenantRepository, null);
+  }
+
+  public ProductUseCaseImpl(
+      ProductRepositoryPort productRepository,
+      TenantRepositoryPort tenantRepository,
+      ScaleSettingsRepositoryPort scaleSettingsRepository) {
     this.productRepository = productRepository;
     this.tenantRepository = tenantRepository;
+    this.scaleSettingsRepository = scaleSettingsRepository;
   }
 
   private void ensureProductSlot(String tenantId) {
@@ -61,6 +80,8 @@ public class ProductUseCaseImpl implements ProductUseCasePort {
           LogSanitizer.maskId(tenantId));
     }
     requireValidBarcode(product.getBarcode());
+    product.setUnit(ProductUnit.orDefault(product.getUnit()));
+    product.setStockQuantity(Quantity.requireStock(product.getStockQuantity(), product.getUnit()));
     if (productRepository.existsByBarcodeAndTenantId(product.getBarcode(), tenantId)) {
       if (log.isWarnEnabled()) {
         log.warn(
@@ -129,7 +150,9 @@ public class ProductUseCaseImpl implements ProductUseCasePort {
     existing.setDescription(product.getDescription());
     existing.setPrice(product.getPrice());
     existing.setCostPrice(product.getCostPrice());
-    existing.setStockQuantity(product.getStockQuantity());
+    ProductUnit unit = product.hasUnit() ? product.getUnit() : existing.getUnit();
+    existing.setUnit(unit);
+    existing.setStockQuantity(Quantity.requireStock(product.getStockQuantity(), unit));
     existing.setCategory(product.getCategory());
     existing.setNcm(product.getNcm());
     existing.setCfop(product.getCfop());
@@ -192,6 +215,82 @@ public class ProductUseCaseImpl implements ProductUseCasePort {
               log.warn("Produto não encontrado por barcode={}", barcode);
               return new ResourceNotFoundException("Produto", "código de barras", barcode);
             });
+  }
+
+  @Override
+  public ScaleSettings scaleSettings(String tenantId) {
+    if (scaleSettingsRepository == null) {
+      return ScaleSettings.defaults(tenantId);
+    }
+    return scaleSettingsRepository
+        .findByTenantId(tenantId)
+        .orElseGet(() -> ScaleSettings.defaults(tenantId));
+  }
+
+  @Override
+  public ScaleSettings updateScaleSettings(ScaleSettings settings, String tenantId, Role role) {
+    if (!isPrivileged(role)) {
+      throw new PermissionDeniedException(
+          "Só o administrador da loja pode alterar a etiqueta da balança.");
+    }
+    if (scaleSettingsRepository == null) {
+      throw new BusinessException("Configuração da balança indisponível.");
+    }
+    ScaleSettings validated =
+        new ScaleSettings(
+                tenantId,
+                settings.enabled(),
+                settings.codeLength(),
+                settings.valueType(),
+                LocalDateTime.now())
+            .validated();
+    return scaleSettingsRepository.save(validated);
+  }
+
+  @Override
+  public ScaleLabelMatch findByScaleLabel(String barcode, String tenantId) {
+    ScaleLabel label =
+        ScaleLabel.parse(barcode, scaleSettings(tenantId))
+            .orElseThrow(
+                () -> new ResourceNotFoundException("Etiqueta de balança", "código", barcode));
+    Product product =
+        productRepository
+            .findByBarcodeAndTenantId(label.productCode(), tenantId)
+            .or(
+                () ->
+                    productRepository.findByBarcodeAndTenantId(
+                        label.codeWithoutLeadingZeros(), tenantId))
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        "Nenhum produto com o código "
+                            + label.codeWithoutLeadingZeros()
+                            + " da balança. Cadastre o produto em KG com esse código."));
+    if (!product.getUnit().fractional()) {
+      throw new BusinessException(
+          "'"
+              + product.getDescription()
+              + "' está cadastrado por unidade. Mude a unidade para KG para usar a etiqueta da balança.");
+    }
+    return new ScaleLabelMatch(product, quantityFromLabel(label, product), label);
+  }
+
+  private static BigDecimal quantityFromLabel(ScaleLabel label, Product product) {
+    if (label.valueType() == ScaleLabelValue.WEIGHT) {
+      return label.value().setScale(Quantity.SCALE, RoundingMode.HALF_UP);
+    }
+    if (product.getPrice() <= 0) {
+      throw new BusinessException(
+          "'" + product.getDescription() + "' está sem preço por quilo para ler a etiqueta.");
+    }
+    BigDecimal quantity =
+        label
+            .value()
+            .divide(BigDecimal.valueOf(product.getPrice()), Quantity.SCALE, RoundingMode.HALF_UP);
+    if (quantity.signum() <= 0) {
+      throw new BusinessException("O valor da etiqueta é pequeno demais para este produto.");
+    }
+    return quantity;
   }
 
   @Override

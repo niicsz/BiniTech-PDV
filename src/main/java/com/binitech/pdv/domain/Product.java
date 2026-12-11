@@ -1,6 +1,8 @@
 package com.binitech.pdv.domain;
 
+import com.binitech.pdv.utils.enums.ProductUnit;
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.util.Objects;
 
 public class Product implements Serializable {
@@ -12,7 +14,8 @@ public class Product implements Serializable {
   private String description;
   private double price;
   private double costPrice;
-  private int stockQuantity;
+  private BigDecimal stockQuantity = Quantity.ZERO;
+  private ProductUnit unit = ProductUnit.UN;
   private boolean active;
   private String userId;
   private String tenantId;
@@ -29,16 +32,28 @@ public class Product implements Serializable {
     this.active = true;
   }
 
-  public void decreaseStock(int quantity) {
-    if (quantity > this.stockQuantity) {
+  public void decreaseStock(BigDecimal quantity) {
+    if (quantity.compareTo(getStockQuantity()) > 0) {
       throw new IllegalArgumentException(
           "Estoque insuficiente para o produto: " + this.description);
     }
-    this.stockQuantity -= quantity;
+    this.stockQuantity = getStockQuantity().subtract(quantity);
   }
 
-  public void increaseStock(int quantity) {
-    this.stockQuantity += quantity;
+  public void increaseStock(BigDecimal quantity) {
+    this.stockQuantity = getStockQuantity().add(quantity);
+  }
+
+  public ProductUnit getUnit() {
+    return ProductUnit.orDefault(unit);
+  }
+
+  public void setUnit(ProductUnit unit) {
+    this.unit = unit;
+  }
+
+  public boolean hasUnit() {
+    return unit != null;
   }
 
   public boolean isDeliveryVisible() {
@@ -129,11 +144,11 @@ public class Product implements Serializable {
     this.costPrice = costPrice;
   }
 
-  public int getStockQuantity() {
-    return stockQuantity;
+  public BigDecimal getStockQuantity() {
+    return Quantity.orZero(stockQuantity);
   }
 
-  public void setStockQuantity(int stockQuantity) {
+  public void setStockQuantity(BigDecimal stockQuantity) {
     this.stockQuantity = stockQuantity;
   }
 

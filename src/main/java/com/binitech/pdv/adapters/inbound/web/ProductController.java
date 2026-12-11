@@ -3,10 +3,15 @@ package com.binitech.pdv.adapters.inbound.web;
 import com.binitech.pdv.adapters.inbound.web.generated.api.ProductsApi;
 import com.binitech.pdv.adapters.inbound.web.generated.model.CreateProductDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.ProductDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.ScaleLabelMatchDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.ScaleSettingsDTO;
 import com.binitech.pdv.adapters.inbound.web.mapper.WebMapper;
 import com.binitech.pdv.application.ports.inbound.ProductUseCasePort;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.ScaleLabelMatch;
+import com.binitech.pdv.domain.ScaleSettings;
 import com.binitech.pdv.utils.LogSanitizer;
+import com.binitech.pdv.utils.enums.ScaleLabelValue;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -114,5 +119,45 @@ public class ProductController implements ProductsApi {
       log.debug("Produto encontrado por barcode: id={}", LogSanitizer.maskId(product.getId()));
     }
     return ResponseEntity.ok(webMapper.toDto(product));
+  }
+
+  @Override
+  public ResponseEntity<ScaleSettingsDTO> getScaleSettings() {
+    return ResponseEntity.ok(toDto(productUseCase.scaleSettings(userProvider.getTenantId())));
+  }
+
+  @Override
+  public ResponseEntity<ScaleSettingsDTO> updateScaleSettings(ScaleSettingsDTO scaleSettingsDTO) {
+    ScaleSettings requested =
+        new ScaleSettings(
+            userProvider.getTenantId(),
+            Boolean.TRUE.equals(scaleSettingsDTO.getEnabled()),
+            scaleSettingsDTO.getCodeLength() == null ? 0 : scaleSettingsDTO.getCodeLength(),
+            scaleSettingsDTO.getValueType() == null
+                ? null
+                : ScaleLabelValue.valueOf(scaleSettingsDTO.getValueType().getValue()),
+            null);
+    ScaleSettings saved =
+        productUseCase.updateScaleSettings(
+            requested, userProvider.getTenantId(), userProvider.getUserRole());
+    return ResponseEntity.ok(toDto(saved));
+  }
+
+  @Override
+  public ResponseEntity<ScaleLabelMatchDTO> getProductByScaleLabel(String barcode) {
+    ScaleLabelMatch match = productUseCase.findByScaleLabel(barcode, userProvider.getTenantId());
+    return ResponseEntity.ok(
+        new ScaleLabelMatchDTO()
+            .product(webMapper.toDto(match.product()))
+            .quantity(match.quantity())
+            .valueType(ScaleLabelMatchDTO.ValueTypeEnum.fromValue(match.label().valueType().name()))
+            .labelValue(match.label().value()));
+  }
+
+  private static ScaleSettingsDTO toDto(ScaleSettings settings) {
+    return new ScaleSettingsDTO()
+        .enabled(settings.enabled())
+        .codeLength(settings.codeLength())
+        .valueType(ScaleSettingsDTO.ValueTypeEnum.fromValue(settings.valueType().name()));
   }
 }

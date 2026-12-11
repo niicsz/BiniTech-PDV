@@ -23,6 +23,13 @@ public final class Money {
         .doubleValue();
   }
 
+  public static double multiply(double value, BigDecimal quantity) {
+    return of(value)
+        .multiply(Quantity.orZero(quantity))
+        .setScale(2, RoundingMode.HALF_UP)
+        .doubleValue();
+  }
+
   public static double sum(Stream<Double> values) {
     return values.map(Money::of).reduce(BigDecimal.ZERO, BigDecimal::add).doubleValue();
   }

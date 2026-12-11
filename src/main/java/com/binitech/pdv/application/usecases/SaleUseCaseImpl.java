@@ -10,6 +10,7 @@ import com.binitech.pdv.domain.PreSale;
 import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.ProductSalesReport;
 import com.binitech.pdv.domain.ProductSalesSummary;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.SaleReturn;
@@ -22,6 +23,7 @@ import com.binitech.pdv.utils.enums.PreSaleStatus;
 import com.binitech.pdv.utils.enums.RefundMethod;
 import com.binitech.pdv.utils.enums.Role;
 import com.binitech.pdv.utils.enums.SaleStatus;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -114,7 +116,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     sale.setCashSessionId(openCashSessionId(tenantId, userId));
 
     String preSaleId = claimPreSale(sale, tenantId);
-    Map<String, Integer> reserved;
+    Map<String, BigDecimal> reserved;
     try {
       reserved = reserveStock(sale, productsById, tenantId);
     } catch (RuntimeException e) {
@@ -264,6 +266,9 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       Product product = productsById.get(item.getProductId());
       validateProductTenant(product, tenantId);
       validateProductActive(product);
+      item.setUnit(product.getUnit());
+      item.setQuantity(
+          Quantity.require(item.getQuantity(), product.getUnit(), product.getDescription()));
       validateStock(sale, item, product);
       enrichItem(item, product);
     }
@@ -292,7 +297,8 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
   }
 
   private void validateStock(Sale sale, SaleItem item, Product product) {
-    if (!sale.isSkipStockValidation() && product.getStockQuantity() < item.getQuantity()) {
+    if (!sale.isSkipStockValidation()
+        && product.getStockQuantity().compareTo(item.getQuantity()) < 0) {
       if (log.isWarnEnabled()) {
         log.warn(
             "Estoque insuficiente: productId={} disponível={} solicitado={}",
@@ -302,8 +308,10 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       }
       throw new BusinessException(
           String.format(
-              "Estoque insuficiente para '%s'. Disponível: %d, Solicitado: %d",
-              product.getDescription(), product.getStockQuantity(), item.getQuantity()));
+              "Estoque insuficiente para '%s'. Disponível: %s, Solicitado: %s",
+              product.getDescription(),
+              Quantity.format(product.getStockQuantity()),
+              Quantity.format(item.getQuantity())));
     }
   }
 
@@ -383,19 +391,19 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     return saleRepository.findAllByTenantId(tenantId, sanitizedPage, sanitizedSize);
   }
 
-  private Map<String, Integer> reserveStock(
+  private Map<String, BigDecimal> reserveStock(
       Sale sale, Map<String, Product> productsById, String tenantId) {
-    Map<String, Integer> requested = new LinkedHashMap<>();
+    Map<String, BigDecimal> requested = new LinkedHashMap<>();
     for (SaleItem item : sale.getItems()) {
-      requested.merge(item.getProductId(), item.getQuantity(), Integer::sum);
+      requested.merge(item.getProductId(), item.getQuantity(), BigDecimal::add);
     }
-    Map<String, Integer> reserved = new LinkedHashMap<>();
-    for (Map.Entry<String, Integer> entry : requested.entrySet()) {
+    Map<String, BigDecimal> reserved = new LinkedHashMap<>();
+    for (Map.Entry<String, BigDecimal> entry : requested.entrySet()) {
       String productId = entry.getKey();
-      int quantity = entry.getValue();
+      BigDecimal quantity = entry.getValue();
       if (sale.isSkipStockValidation()) {
-        int decreased = productRepository.decreaseStockUpTo(productId, tenantId, quantity);
-        if (decreased > 0) {
+        BigDecimal decreased = productRepository.decreaseStockUpTo(productId, tenantId, quantity);
+        if (decreased.signum() > 0) {
           reserved.put(productId, decreased);
         }
         continue;
@@ -418,7 +426,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     return reserved;
   }
 
-  private void releaseStock(Map<String, Integer> reserved, String tenantId) {
+  private void releaseStock(Map<String, BigDecimal> reserved, String tenantId) {
     reserved.forEach(
         (productId, quantity) -> productRepository.increaseStock(productId, tenantId, quantity));
   }

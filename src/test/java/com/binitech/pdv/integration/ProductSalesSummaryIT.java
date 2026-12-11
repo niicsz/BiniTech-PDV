@@ -13,6 +13,7 @@ import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.config.DataInitializer;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.SaleReturnRequest;
@@ -105,7 +106,7 @@ class ProductSalesSummaryIT {
             0,
             new SaleItem("p01", "Coca-Cola 2L", 4, 12.50, 7.00));
     first.registerReturn(
-        new SaleReturnRequest(Map.of("p01", 1), RefundMethod.CASH, null, true),
+        new SaleReturnRequest(Map.of("p01", Quantity.of(1)), RefundMethod.CASH, null, true),
         "r1",
         "user-saida",
         LocalDateTime.of(2026, 11, 3, 9, 0));

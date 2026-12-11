@@ -19,7 +19,7 @@ class SaleItemTest {
   @DisplayName("recalculateSubtotal deve atualizar o subtotal")
   void recalculateSubtotal_shouldUpdateSubtotal() {
     SaleItem item = new SaleItem();
-    item.setQuantity(4);
+    item.setQuantity(Quantity.of(4));
     item.setUnitPrice(15.0);
 
     item.recalculateSubtotal();
@@ -31,7 +31,7 @@ class SaleItemTest {
   @DisplayName("recalculateSubtotal com quantidade zero deve retornar zero")
   void recalculateSubtotal_withZeroQuantity_shouldReturnZero() {
     SaleItem item = new SaleItem();
-    item.setQuantity(0);
+    item.setQuantity(Quantity.of(0));
     item.setUnitPrice(10.0);
 
     item.recalculateSubtotal();

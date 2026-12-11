@@ -424,6 +424,80 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorDTO'
 
+  /api/products/scale-settings:
+    get:
+      tags: [Products]
+      summary: Configuração da etiqueta de balança da loja
+      operationId: getScaleSettings
+      responses:
+        '200':
+          description: Configuração atual
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScaleSettingsDTO'
+    put:
+      tags: [Products]
+      summary: Alterar a configuração da etiqueta de balança (administrador)
+      operationId: updateScaleSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScaleSettingsDTO'
+      responses:
+        '200':
+          description: Configuração salva
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScaleSettingsDTO'
+        '400':
+          description: Configuração inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
+  /api/products/scale-label/{barcode}:
+    get:
+      tags: [Products]
+      summary: Ler etiqueta de balança (EAN-13 que começa com 2)
+      operationId: getProductByScaleLabel
+      parameters:
+        - name: barcode
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^2\d{12}$'
+      responses:
+        '200':
+          description: Produto e quantidade lidos da etiqueta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScaleLabelMatchDTO'
+        '400':
+          description: Etiqueta de produto que não é vendido por quilo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Etiqueta não reconhecida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/internal/product-import/authorize:
     post:
       tags: [ProductImportIntegration]
@@ -1559,6 +1633,40 @@ components:
         role:
           $ref: '#/components/schemas/UserRole'
 
+    ProductUnitDTO:
+      type: string
+      enum: [UN, KG]
+      description: Unidade de venda do produto. KG aceita quantidade com até 3 casas decimais.
+
+    ScaleSettingsDTO:
+      type: object
+      required: [enabled, codeLength, valueType]
+      properties:
+        enabled:
+          type: boolean
+        codeLength:
+          type: integer
+          minimum: 4
+          maximum: 6
+          description: Quantos dígitos do código do produto vêm depois do 2 na etiqueta.
+        valueType:
+          type: string
+          enum: [PRICE, WEIGHT]
+          description: PRICE quando a etiqueta traz o preço total; WEIGHT quando traz o peso em gramas.
+
+    ScaleLabelMatchDTO:
+      type: object
+      properties:
+        product:
+          $ref: '#/components/schemas/ProductDTO'
+        quantity:
+          type: number
+        valueType:
+          type: string
+          enum: [PRICE, WEIGHT]
+        labelValue:
+          type: number
+
     ProductDTO:
       type: object
       properties:
@@ -1575,7 +1683,9 @@ components:
           type: number
           format: double
         stockQuantity:
-          type: integer
+          type: number
+        unit:
+          $ref: '#/components/schemas/ProductUnitDTO'
         active:
           type: boolean
         category:
@@ -1638,9 +1748,11 @@ components:
           minimum: 0
           maximum: 1000000
         stockQuantity:
-          type: integer
+          type: number
           minimum: 0
           maximum: 10000000
+        unit:
+          $ref: '#/components/schemas/ProductUnitDTO'
         category:
           type: string
           maxLength: 100
@@ -1807,7 +1919,9 @@ components:
         productDescription:
           type: string
         quantity:
-          type: integer
+          type: number
+        unit:
+          $ref: '#/components/schemas/ProductUnitDTO'
         unitPrice:
           type: number
           format: double
@@ -1881,8 +1995,8 @@ components:
           type: string
           maxLength: 64
         quantity:
-          type: integer
-          minimum: 1
+          type: number
+          minimum: 0.001
           maximum: 100000
 
     PaymentDTO:
@@ -2234,7 +2348,9 @@ components:
         productDescription:
           type: string
         quantity:
-          type: integer
+          type: number
+        unit:
+          $ref: '#/components/schemas/ProductUnitDTO'
         totalAmount:
           type: number
           format: double
@@ -2457,6 +2573,8 @@ components:
         price: { type: number, format: double }
         available: { type: boolean }
         maxQuantity: { type: integer }
+        unit:
+          $ref: '#/components/schemas/ProductUnitDTO'
         imageUrl: { type: string }
 
     PublicDeliveryStoreDTO:

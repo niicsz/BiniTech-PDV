@@ -10,7 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.binitech.pdv.adapters.inbound.web.mapper.WebMapperImpl;
 import com.binitech.pdv.application.ports.inbound.SaleUseCasePort;
 import com.binitech.pdv.domain.ProductSalesSummary;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.utils.enums.ProductUnit;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -56,7 +58,10 @@ class SaleControllerProductsSummaryTest {
   void returnsOneRowPerProductForTheUserStore() throws Exception {
     when(saleUseCase.summarizeProductSales(
             LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 7), "tenant1"))
-        .thenReturn(List.of(new ProductSalesSummary("p01", "Coca-Cola 2L", 41, 512.50, 12.50)));
+        .thenReturn(
+            List.of(
+                new ProductSalesSummary(
+                    "p01", "Coca-Cola 2L", Quantity.of(41), ProductUnit.UN, 512.50, 12.50)));
 
     mockMvc
         .perform(get(URL).param("startDate", "2026-11-01").param("endDate", "2026-11-07"))

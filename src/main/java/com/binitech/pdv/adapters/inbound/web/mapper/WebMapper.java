@@ -5,6 +5,7 @@ import com.binitech.pdv.adapters.inbound.web.generated.model.*;
 import com.binitech.pdv.domain.*;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.RefundMethod;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -67,9 +68,9 @@ public interface WebMapper {
   SaleReturnDTO toDto(SaleReturn saleReturn);
 
   default SaleReturnRequest toDomain(CreateSaleReturnDTO dto) {
-    Map<String, Integer> quantities = new LinkedHashMap<>();
+    Map<String, BigDecimal> quantities = new LinkedHashMap<>();
     for (CreateSaleItemDTO item : dto.getItems()) {
-      quantities.merge(item.getProductId(), item.getQuantity(), Integer::sum);
+      quantities.merge(item.getProductId(), item.getQuantity(), BigDecimal::add);
     }
     return new SaleReturnRequest(
         quantities,

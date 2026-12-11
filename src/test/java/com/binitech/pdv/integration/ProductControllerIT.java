@@ -7,6 +7,7 @@ import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.config.JwtTokenProvider;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.User;
 import com.binitech.pdv.utils.enums.Role;
 import java.util.Map;
@@ -87,7 +88,7 @@ class ProductControllerIT {
     product.setDescription("Produto " + barcode);
     product.setPrice(10.0);
     product.setCostPrice(5.0);
-    product.setStockQuantity(100);
+    product.setStockQuantity(Quantity.of(100));
     product.setActive(true);
     product.setUserId(userId);
     product.setCategory("GERAL");
