@@ -7,6 +7,7 @@ import com.binitech.pdv.domain.PreSale;
 import com.binitech.pdv.domain.PreSaleItem;
 import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.PreSaleStatus;
@@ -23,7 +24,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
 
 public class PreSaleUseCaseImpl implements PreSaleUseCasePort {
 
@@ -95,7 +95,8 @@ public class PreSaleUseCaseImpl implements PreSaleUseCasePort {
             .orElseThrow(() -> new ResourceNotFoundException("Comanda não encontrada."));
     if (!MANAGERS.contains(attendant.role())
         && !Objects.equals(preSale.getAttendantId(), attendant.userId())) {
-      throw new AccessDeniedException("Só quem abriu a comanda ou um administrador pode cancelar.");
+      throw new PermissionDeniedException(
+          "Só quem abriu a comanda ou um administrador pode cancelar.");
     }
     preSale.ensureOpen();
     if (!preSales.close(id, tenantId, PreSaleStatus.CANCELLED, clock.instant())) {
@@ -172,7 +173,7 @@ public class PreSaleUseCaseImpl implements PreSaleUseCasePort {
 
   private static String requireTenant(Attendant attendant) {
     if (attendant == null || attendant.tenantId() == null) {
-      throw new AccessDeniedException("Comandas exigem uma loja.");
+      throw new PermissionDeniedException("Comandas exigem uma loja.");
     }
     return attendant.tenantId();
   }

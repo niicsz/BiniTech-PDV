@@ -6,6 +6,7 @@ import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.domain.Barcode;
 import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.Role;
@@ -13,7 +14,6 @@ import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
 
 public class ProductUseCaseImpl implements ProductUseCasePort {
 
@@ -106,7 +106,7 @@ public class ProductUseCaseImpl implements ProductUseCasePort {
       if (log.isWarnEnabled()) {
         log.warn("Sem permissão para alterar produto: id={}", LogSanitizer.maskId(id));
       }
-      throw new AccessDeniedException("Você não tem permissão para alterar este produto.");
+      throw new PermissionDeniedException("Você não tem permissão para alterar este produto.");
     }
 
     boolean barcodeChanged = !existing.getBarcode().equals(product.getBarcode());
@@ -165,7 +165,7 @@ public class ProductUseCaseImpl implements ProductUseCasePort {
       if (log.isWarnEnabled()) {
         log.warn("Sem permissão para desativar produto: id={}", LogSanitizer.maskId(id));
       }
-      throw new AccessDeniedException("Você não tem permissão para remover este produto.");
+      throw new PermissionDeniedException("Você não tem permissão para remover este produto.");
     }
 
     existing.setActive(false);

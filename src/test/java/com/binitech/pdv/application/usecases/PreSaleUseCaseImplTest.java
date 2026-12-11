@@ -14,6 +14,7 @@ import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.domain.PreSale;
 import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.enums.PreSaleStatus;
 import com.binitech.pdv.utils.enums.Role;
@@ -30,7 +31,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class PreSaleUseCaseImplTest {
@@ -193,7 +193,8 @@ class PreSaleUseCaseImplTest {
   void otherOperatorCannotCancel() {
     when(preSales.findByIdAndTenantId("c1", "t1")).thenReturn(Optional.of(open("u1")));
 
-    assertThatThrownBy(() -> useCase.cancel(OUTRO, "c1")).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> useCase.cancel(OUTRO, "c1"))
+        .isInstanceOf(PermissionDeniedException.class);
     verify(preSales, never()).close(any(), any(), any(), any());
   }
 
@@ -215,6 +216,6 @@ class PreSaleUseCaseImplTest {
     Attendant platform = new Attendant("admin", "admin", null, Role.SUPER_ADMIN);
 
     assertThatThrownBy(() -> useCase.list(platform, null))
-        .isInstanceOf(AccessDeniedException.class);
+        .isInstanceOf(PermissionDeniedException.class);
   }
 }

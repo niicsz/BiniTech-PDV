@@ -5,7 +5,7 @@ import com.binitech.pdv.application.ports.outbound.EmailServicePort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
-import com.binitech.pdv.config.PlanConfig;
+import com.binitech.pdv.domain.PlanCatalog;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.TrialEmail;
 import com.binitech.pdv.utils.LogSanitizer;
@@ -86,7 +86,7 @@ public class TrialNurtureUseCaseImpl implements TrialNurtureUseCasePort {
         && tenant.getCreatedAt() != null
         && tenant.getBillingEmail() != null
         && !tenant.getBillingEmail().isBlank()
-        && !PlanConfig.isFree(tenant.getPlanId())
+        && !PlanCatalog.isFree(tenant.getPlanId())
         && !paid(tenant.getId());
   }
 

@@ -10,6 +10,7 @@ import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.config.TokenBlacklistService;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.User;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.enums.Role;
 import com.binitech.pdv.utils.enums.TenantStatus;
@@ -21,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
@@ -122,16 +122,16 @@ class UserManagementUseCaseImplTest {
     when(userRepository.findByIdAndTenantId("user-b", "tenant-a")).thenReturn(Optional.empty());
 
     assertThrows(
-        AccessDeniedException.class,
+        PermissionDeniedException.class,
         () -> useCase.resetTwoFactor(targetId, "tenant-admin", "tenant-a", Role.TENANT_ADMIN));
     assertThrows(
-        AccessDeniedException.class,
+        PermissionDeniedException.class,
         () -> useCase.resetTwoFactor(targetId, targetId, "tenant-a", Role.ADMIN));
     assertThrows(
         ResourceNotFoundException.class,
         () -> useCase.resetTwoFactor("user-b", "admin", "tenant-a", Role.ADMIN));
     assertThrows(
-        AccessDeniedException.class,
+        PermissionDeniedException.class,
         () -> useCase.resetTwoFactor(targetId, "operator", "tenant-a", Role.OPERATOR));
     verify(authentication, never()).resetTwoFactor(any());
   }
@@ -139,7 +139,8 @@ class UserManagementUseCaseImplTest {
   @Test
   @DisplayName("Usuário sem role administrativa recebe acesso negado")
   void listUsers_asOperator_shouldBeForbidden() {
-    assertThrows(AccessDeniedException.class, () -> useCase.listUsers("tenant-a", Role.OPERATOR));
+    assertThrows(
+        PermissionDeniedException.class, () -> useCase.listUsers("tenant-a", Role.OPERATOR));
     verifyNoInteractions(userRepository);
   }
 
@@ -151,7 +152,7 @@ class UserManagementUseCaseImplTest {
     when(userRepository.findByIdAndTenantId(targetId, "tenant-a")).thenReturn(Optional.of(target));
 
     assertThrows(
-        AccessDeniedException.class,
+        PermissionDeniedException.class,
         () -> useCase.updateStatus(targetId, false, "tenant-admin", "tenant-a", Role.TENANT_ADMIN));
     verify(userRepository, never()).save(any());
   }
@@ -165,7 +166,7 @@ class UserManagementUseCaseImplTest {
         .thenReturn(Optional.of(operator));
 
     assertThrows(
-        AccessDeniedException.class,
+        PermissionDeniedException.class,
         () -> useCase.updateRole(operatorId, Role.SUPER_ADMIN, "admin", "tenant-a", Role.ADMIN));
     assertEquals(Role.OPERATOR, operator.getRole());
     verify(userRepository, never()).save(any());
@@ -179,7 +180,7 @@ class UserManagementUseCaseImplTest {
     when(userRepository.findByIdAndTenantId(actorId, "tenant-a")).thenReturn(Optional.of(actor));
 
     assertThrows(
-        AccessDeniedException.class,
+        PermissionDeniedException.class,
         () -> useCase.updateRole(actorId, Role.OPERATOR, actorId, "tenant-a", Role.ADMIN));
   }
 

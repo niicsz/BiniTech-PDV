@@ -20,6 +20,7 @@ import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.DeliveryFulfillment;
@@ -41,7 +42,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
 
 public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
 
@@ -103,7 +103,7 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
   public StoreView updateSettings(String tenantId, DeliveryStore changes, Role role) {
     ensureFeature();
     if (!MANAGERS.contains(role)) {
-      throw new AccessDeniedException("Só o administrador da loja altera o delivery.");
+      throw new PermissionDeniedException("Só o administrador da loja altera o delivery.");
     }
     Tenant tenant = tenant(tenantId);
     String whatsapp = normalizePhone(changes.getWhatsapp());

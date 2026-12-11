@@ -24,6 +24,7 @@ import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.StoredImage;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.enums.ImageKind;
 import com.binitech.pdv.utils.enums.Role;
@@ -40,7 +41,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -127,7 +127,7 @@ class ImageUseCaseImplTest {
   @DisplayName("Operador não troca imagens da loja")
   void storeImageNeedsManager() {
     assertThrows(
-        AccessDeniedException.class,
+        PermissionDeniedException.class,
         () -> useCase.uploadStoreImage(TENANT, Role.OPERATOR, ImageKind.LOGO, UPLOAD));
     verify(storage, never()).put(anyString(), any());
   }
@@ -251,7 +251,7 @@ class ImageUseCaseImplTest {
   void productImagePermission() {
     product("outro");
     assertThrows(
-        AccessDeniedException.class,
+        PermissionDeniedException.class,
         () -> useCase.uploadProductImage("p1", "u1", TENANT, Role.OPERATOR, UPLOAD));
     Product saved = useCase.uploadProductImage("p1", "u1", TENANT, Role.TENANT_ADMIN, UPLOAD);
     assertTrue(saved.getImageKey().endsWith(".jpg"));

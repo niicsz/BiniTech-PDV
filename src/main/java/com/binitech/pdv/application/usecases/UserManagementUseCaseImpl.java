@@ -4,10 +4,11 @@ import com.binitech.pdv.application.ports.inbound.UserManagementUseCasePort;
 import com.binitech.pdv.application.ports.outbound.AuthenticationGateway;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
-import com.binitech.pdv.config.PlanConfig;
+import com.binitech.pdv.domain.PlanCatalog;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.User;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.Role;
@@ -19,7 +20,6 @@ import java.util.List;
 import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
 
 public class UserManagementUseCaseImpl implements UserManagementUseCasePort {
 
@@ -170,10 +170,10 @@ public class UserManagementUseCaseImpl implements UserManagementUseCasePort {
 
   private void requireTenantManager(String tenantId, Role actorRole) {
     if (tenantId == null || tenantId.isBlank()) {
-      throw new AccessDeniedException("Administrador sem tenant associado.");
+      throw new PermissionDeniedException("Administrador sem tenant associado.");
     }
     if (actorRole != Role.ADMIN && actorRole != Role.TENANT_ADMIN) {
-      throw new AccessDeniedException("Role sem permissão para gerenciar usuários.");
+      throw new PermissionDeniedException("Role sem permissão para gerenciar usuários.");
     }
   }
 
@@ -185,14 +185,15 @@ public class UserManagementUseCaseImpl implements UserManagementUseCasePort {
 
   private void requireCanManageTarget(String actorUserId, Role actorRole, User target) {
     if (target.getId().equals(actorUserId)) {
-      throw new AccessDeniedException("Não é permitido administrar a própria conta por esta tela.");
+      throw new PermissionDeniedException(
+          "Não é permitido administrar a própria conta por esta tela.");
     }
     boolean allowed =
         actorRole == Role.ADMIN
             ? target.getRole() == Role.TENANT_ADMIN || target.getRole() == Role.OPERATOR
             : target.getRole() == Role.OPERATOR;
     if (!allowed) {
-      throw new AccessDeniedException("Não é permitido administrar um usuário deste nível.");
+      throw new PermissionDeniedException("Não é permitido administrar um usuário deste nível.");
     }
   }
 
@@ -202,7 +203,7 @@ public class UserManagementUseCaseImpl implements UserManagementUseCasePort {
             ? requestedRole == Role.TENANT_ADMIN || requestedRole == Role.OPERATOR
             : requestedRole == Role.OPERATOR;
     if (!allowed) {
-      throw new AccessDeniedException("Não é permitido atribuir a role solicitada.");
+      throw new PermissionDeniedException("Não é permitido atribuir a role solicitada.");
     }
   }
 
@@ -223,7 +224,7 @@ public class UserManagementUseCaseImpl implements UserManagementUseCasePort {
     }
     int allowed;
     try {
-      allowed = PlanConfig.operatorLimit(tenant.getPlanId(), tenant.getExtraUsers());
+      allowed = PlanCatalog.operatorLimit(tenant.getPlanId(), tenant.getExtraUsers());
     } catch (IllegalArgumentException exception) {
       throw new BusinessException("O tenant não possui um plano válido.");
     }
@@ -233,7 +234,7 @@ public class UserManagementUseCaseImpl implements UserManagementUseCasePort {
           "Você já usa os "
               + allowed
               + " operador(es) do seu plano. Em Assinatura, contrate um usuário adicional por R$ "
-              + PlanConfig.EXCESS_PER_OPERATOR.toPlainString().replace('.', ',')
+              + PlanCatalog.EXCESS_PER_OPERATOR.toPlainString().replace('.', ',')
               + "/mês ou mude de plano.");
     }
   }

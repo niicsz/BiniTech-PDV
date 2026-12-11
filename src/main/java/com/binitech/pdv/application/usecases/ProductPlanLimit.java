@@ -1,6 +1,6 @@
 package com.binitech.pdv.application.usecases;
 
-import com.binitech.pdv.config.PlanConfig;
+import com.binitech.pdv.domain.PlanCatalog;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
 import java.text.NumberFormat;
@@ -12,7 +12,7 @@ final class ProductPlanLimit {
 
   static long remaining(Tenant tenant, long activeProducts) {
     int limit = limitOf(tenant);
-    return limit == PlanConfig.UNLIMITED ? Long.MAX_VALUE : Math.max(0, limit - activeProducts);
+    return limit == PlanCatalog.UNLIMITED ? Long.MAX_VALUE : Math.max(0, limit - activeProducts);
   }
 
   static BusinessException reached(Tenant tenant) {
@@ -25,9 +25,9 @@ final class ProductPlanLimit {
 
   private static int limitOf(Tenant tenant) {
     try {
-      return PlanConfig.getLimits(tenant.getPlanId()).maxProducts();
+      return PlanCatalog.getLimits(tenant.getPlanId()).maxProducts();
     } catch (IllegalArgumentException e) {
-      return PlanConfig.UNLIMITED;
+      return PlanCatalog.UNLIMITED;
     }
   }
 }

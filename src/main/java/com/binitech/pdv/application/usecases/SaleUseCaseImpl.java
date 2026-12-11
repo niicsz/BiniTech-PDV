@@ -15,6 +15,7 @@ import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.SaleReturn;
 import com.binitech.pdv.domain.SaleReturnRequest;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.PreSaleStatus;
@@ -35,8 +36,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.transaction.annotation.Transactional;
 
 public class SaleUseCaseImpl implements SaleUseCasePort {
 
@@ -93,7 +92,6 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
   }
 
   @Override
-  @Transactional
   public Sale createSale(Sale sale, String userId, String tenantId) {
     if (log.isDebugEnabled()) {
       log.debug(
@@ -475,7 +473,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       String id, SaleReturnRequest request, String userId, String tenantId, Role role) {
     if (!isPrivileged(role)) {
       log.warn("Devolução negada para papel sem permissão: role={}", role);
-      throw new AccessDeniedException("Só o administrador da loja pode registrar devoluções.");
+      throw new PermissionDeniedException("Só o administrador da loja pode registrar devoluções.");
     }
     Sale sale = findOwnedSale(id, tenantId);
     int expectedVersion = sale.getReturnsVersion();

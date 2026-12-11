@@ -29,6 +29,7 @@ import com.binitech.pdv.config.BillingAsaasConfig;
 import com.binitech.pdv.domain.Subscription;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.Role;
 import com.binitech.pdv.utils.enums.SubscriptionStatus;
@@ -51,7 +52,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -422,8 +422,10 @@ class BillingPlanChangeTest {
   @Test
   @DisplayName("Operador não muda plano nem usuários adicionais")
   void operatorCannotChangeBilling() {
-    assertThrows(AccessDeniedException.class, () -> billing.changePlan("t1", "pro", Role.OPERATOR));
-    assertThrows(AccessDeniedException.class, () -> billing.setExtraUsers("t1", 1, Role.OPERATOR));
+    assertThrows(
+        PermissionDeniedException.class, () -> billing.changePlan("t1", "pro", Role.OPERATOR));
+    assertThrows(
+        PermissionDeniedException.class, () -> billing.setExtraUsers("t1", 1, Role.OPERATOR));
   }
 
   @Test

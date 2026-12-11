@@ -26,6 +26,7 @@ import com.binitech.pdv.domain.PixSettings;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.enums.DeliveryOrderStatus;
 import com.binitech.pdv.utils.enums.PaymentMethod;
@@ -47,7 +48,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class PixUseCaseImplTest {
@@ -131,7 +131,7 @@ class PixUseCaseImplTest {
   void operatorCannotChangeSettings() {
     SettingsUpdate update = new SettingsUpdate(true, "tok", null);
     assertThatThrownBy(() -> useCase.updateSettings(OPERATOR, update))
-        .isInstanceOf(AccessDeniedException.class);
+        .isInstanceOf(PermissionDeniedException.class);
   }
 
   @Test

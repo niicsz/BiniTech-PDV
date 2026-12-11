@@ -2,6 +2,7 @@ package com.binitech.pdv.config;
 
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
+import com.binitech.pdv.domain.PlanCatalog;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.SubscriptionStatus;
@@ -135,7 +136,7 @@ public class TenantValidationFilter extends OncePerRequestFilter {
 
   private boolean trialEndedWithoutPayment(Tenant tenant) {
     if (tenant.getStatus() != TenantStatus.ACTIVE
-        || PlanConfig.isFree(tenant.getPlanId())
+        || PlanCatalog.isFree(tenant.getPlanId())
         || !tenant.trialExpired(LocalDate.now(ZoneId.of("America/Sao_Paulo")))) {
       return false;
     }
