@@ -71,17 +71,15 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
   private final Clock clock;
   private final DeliveryCouponRepositoryPort coupons;
 
-  public record Options(boolean featureEnabled, String frontendUrl, Clock clock) {}
+  public record Options(
+      boolean featureEnabled,
+      String frontendUrl,
+      Clock clock,
+      DeliveryCouponRepositoryPort coupons) {
 
-  public DeliveryUseCaseImpl(
-      Options options,
-      DeliveryStoreRepositoryPort stores,
-      DeliveryOrderRepositoryPort orders,
-      TenantRepositoryPort tenants,
-      ProductRepositoryPort products,
-      SaleUseCasePort sales,
-      PixUseCasePort pix) {
-    this(options, stores, orders, tenants, products, sales, pix, null);
+    public Options(boolean featureEnabled, String frontendUrl, Clock clock) {
+      this(featureEnabled, frontendUrl, clock, null);
+    }
   }
 
   public DeliveryUseCaseImpl(
@@ -91,9 +89,8 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
       TenantRepositoryPort tenants,
       ProductRepositoryPort products,
       SaleUseCasePort sales,
-      PixUseCasePort pix,
-      DeliveryCouponRepositoryPort coupons) {
-    this.coupons = coupons;
+      PixUseCasePort pix) {
+    this.coupons = options.coupons();
     this.featureEnabled = options.featureEnabled();
     this.stores = stores;
     this.orders = orders;
@@ -442,7 +439,7 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
     String code;
     try {
       code = DeliveryCoupon.normalizeCode(rawCode);
-    } catch (BusinessException e) {
+    } catch (BusinessException _) {
       throw new BusinessException("Cupom não encontrado.");
     }
     DeliveryCoupon coupon =

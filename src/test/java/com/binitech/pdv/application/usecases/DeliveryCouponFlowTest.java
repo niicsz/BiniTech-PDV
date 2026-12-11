@@ -66,14 +66,14 @@ class DeliveryCouponFlowTest {
           new DeliveryUseCaseImpl.Options(
               true,
               "https://www.binitechpdv.com.br",
-              Clock.fixed(Instant.parse("2026-12-11T15:00:00Z"), ZoneOffset.UTC)),
+              Clock.fixed(Instant.parse("2026-12-11T15:00:00Z"), ZoneOffset.UTC),
+              coupons),
           stores,
           orders,
           tenants,
           products,
           sales,
-          pix,
-          coupons);
+          pix);
 
   @BeforeEach
   void setUp() {
