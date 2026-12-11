@@ -19,6 +19,7 @@ public class ResendEmailServiceAdapter {
 
   private static final Logger log = LoggerFactory.getLogger(ResendEmailServiceAdapter.class);
   private static final Locale BRAZIL = Locale.forLanguageTag("pt-BR");
+  private static final String ROW_END = "</td></tr>";
   private static final String EMAIL_LAYOUT =
       """
           <!DOCTYPE html>
@@ -231,7 +232,7 @@ public class ResendEmailServiceAdapter {
         + label
         + "</td><td style=\"padding:8px 20px;text-align:right;\">"
         + value
-        + "</td></tr>";
+        + ROW_END;
   }
 
   private static String subRow(String label, String value) {
@@ -239,13 +240,13 @@ public class ResendEmailServiceAdapter {
         + escape(label)
         + "</td><td style=\"padding:4px 20px;text-align:right;color:#64748b;\">"
         + value
-        + "</td></tr>";
+        + ROW_END;
   }
 
   private static String sectionRow(String title) {
     return "<tr><td colspan=\"2\" style=\"padding:14px 20px 6px;font-weight:bold;border-top:1px solid #e2e8f0;\">"
         + escape(title)
-        + "</td></tr>";
+        + ROW_END;
   }
 
   private static String methodLabel(String method) {
