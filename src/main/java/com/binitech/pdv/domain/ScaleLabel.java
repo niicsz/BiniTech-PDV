@@ -26,10 +26,7 @@ public record ScaleLabel(String productCode, ScaleLabelValue valueType, BigDecim
     int codeEnd = 1 + settings.codeLength();
     String code = barcode.substring(1, codeEnd);
     BigDecimal raw = new BigDecimal(barcode.substring(codeEnd, EAN13_LENGTH - 1));
-    BigDecimal value =
-        settings.valueType() == ScaleLabelValue.WEIGHT
-            ? raw.movePointLeft(3)
-            : raw.movePointLeft(2);
+    BigDecimal value = raw.movePointLeft(settings.valueType() == ScaleLabelValue.WEIGHT ? 3 : 2);
     if (value.signum() <= 0) {
       return Optional.empty();
     }

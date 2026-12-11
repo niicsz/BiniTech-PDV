@@ -80,7 +80,8 @@ class SaleByWeightTest {
   void unitRejectsFraction() {
     when(products.findById("un")).thenReturn(Optional.of(product("un", ProductUnit.UN, "5")));
 
-    assertThatThrownBy(() -> useCase.createSale(sale("un", "1.5", 59.85), "u1", "t1"))
+    Sale fractional = sale("un", "1.5", 59.85);
+    assertThatThrownBy(() -> useCase.createSale(fractional, "u1", "t1"))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("vendido por unidade");
     verify(products, never()).decreaseStock(anyString(), anyString(), any());
@@ -91,7 +92,8 @@ class SaleByWeightTest {
   void insufficientStockMessage() {
     when(products.findById("kg")).thenReturn(Optional.of(product("kg", ProductUnit.KG, "0.2")));
 
-    assertThatThrownBy(() -> useCase.createSale(sale("kg", "0.35", 13.97), "u1", "t1"))
+    Sale heavy = sale("kg", "0.35", 13.97);
+    assertThatThrownBy(() -> useCase.createSale(heavy, "u1", "t1"))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("Disponível: 0,2")
         .hasMessageContaining("Solicitado: 0,35");

@@ -20,6 +20,7 @@ import com.binitech.pdv.utils.enums.ScaleLabelValue;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -242,7 +243,7 @@ public class ProductUseCaseImpl implements ProductUseCasePort {
                 settings.enabled(),
                 settings.codeLength(),
                 settings.valueType(),
-                LocalDateTime.now())
+                LocalDateTime.now(ZoneId.systemDefault()))
             .validated();
     return scaleSettingsRepository.save(validated);
   }

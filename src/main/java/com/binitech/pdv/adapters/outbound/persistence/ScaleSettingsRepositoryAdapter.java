@@ -37,12 +37,10 @@ public class ScaleSettingsRepositoryAdapter implements ScaleSettingsRepositoryPo
   }
 
   private static ScaleSettings toDomain(ScaleSettingsDocument document) {
-    ScaleLabelValue valueType;
-    try {
-      valueType = ScaleLabelValue.valueOf(document.getValueType());
-    } catch (IllegalArgumentException | NullPointerException e) {
-      valueType = ScaleLabelValue.PRICE;
-    }
+    ScaleLabelValue valueType =
+        ScaleLabelValue.WEIGHT.name().equals(document.getValueType())
+            ? ScaleLabelValue.WEIGHT
+            : ScaleLabelValue.PRICE;
     int codeLength =
         document.getCodeLength() < ScaleSettings.MIN_CODE_LENGTH
                 || document.getCodeLength() > ScaleSettings.MAX_CODE_LENGTH

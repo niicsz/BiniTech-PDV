@@ -111,12 +111,8 @@ class ProductScaleLabelTest {
     ScaleSettings requested = new ScaleSettings(null, true, 5, ScaleLabelValue.WEIGHT, null);
     assertThatThrownBy(() -> useCase.updateScaleSettings(requested, "t1", Role.OPERATOR))
         .isInstanceOf(PermissionDeniedException.class);
-    assertThatThrownBy(
-            () ->
-                useCase.updateScaleSettings(
-                    new ScaleSettings(null, true, 7, ScaleLabelValue.WEIGHT, null),
-                    "t1",
-                    Role.TENANT_ADMIN))
+    ScaleSettings invalid = new ScaleSettings(null, true, 7, ScaleLabelValue.WEIGHT, null);
+    assertThatThrownBy(() -> useCase.updateScaleSettings(invalid, "t1", Role.TENANT_ADMIN))
         .isInstanceOf(BusinessException.class);
     verify(settings, never()).save(any());
 

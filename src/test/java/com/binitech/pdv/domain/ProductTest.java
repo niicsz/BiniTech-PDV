@@ -2,6 +2,7 @@ package com.binitech.pdv.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.math.BigDecimal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -45,8 +46,9 @@ class ProductTest {
     product.setStockQuantity(Quantity.of(2));
     product.setDescription("Produto Teste");
 
+    BigDecimal tooMuch = Quantity.of(5);
     IllegalArgumentException exception =
-        assertThrows(IllegalArgumentException.class, () -> product.decreaseStock(Quantity.of(5)));
+        assertThrows(IllegalArgumentException.class, () -> product.decreaseStock(tooMuch));
 
     assertTrue(exception.getMessage().contains("Estoque insuficiente"));
     assertTrue(exception.getMessage().contains("Produto Teste"));

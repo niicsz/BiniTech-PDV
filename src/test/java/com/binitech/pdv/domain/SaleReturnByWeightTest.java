@@ -59,7 +59,8 @@ class SaleReturnByWeightTest {
     Sale sale = sale();
     sale.registerReturn(request("kg", "1"), "r1", "u1", NOW);
 
-    assertThatThrownBy(() -> sale.registerReturn(request("kg", "0.3"), "r2", "u1", NOW))
+    SaleReturnRequest tooMuch = request("kg", "0.3");
+    assertThatThrownBy(() -> sale.registerReturn(tooMuch, "r2", "u1", NOW))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("Disponível: 0,25");
   }
@@ -67,7 +68,9 @@ class SaleReturnByWeightTest {
   @Test
   @DisplayName("Item por unidade não aceita devolução fracionada")
   void unitItemRejectsFraction() {
-    assertThatThrownBy(() -> sale().registerReturn(request("un", "0.5"), "r1", "u1", NOW))
+    Sale sale = sale();
+    SaleReturnRequest half = request("un", "0.5");
+    assertThatThrownBy(() -> sale.registerReturn(half, "r1", "u1", NOW))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("vendido por unidade");
   }
