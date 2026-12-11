@@ -4,7 +4,7 @@ import com.binitech.pdv.application.ports.inbound.AuthUseCasePort;
 import com.binitech.pdv.application.ports.outbound.AuthenticationGateway;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
-import com.binitech.pdv.config.PlanConfig;
+import com.binitech.pdv.domain.PlanCatalog;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.User;
 import com.binitech.pdv.domain.exception.BusinessException;
@@ -154,7 +154,7 @@ public class AuthUseCaseImpl implements AuthUseCasePort {
     }
     int allowed;
     try {
-      allowed = PlanConfig.operatorLimit(tenant.getPlanId(), tenant.getExtraUsers());
+      allowed = PlanCatalog.operatorLimit(tenant.getPlanId(), tenant.getExtraUsers());
     } catch (IllegalArgumentException exception) {
       throw new BusinessException("O tenant não possui um plano válido.");
     }
@@ -164,7 +164,7 @@ public class AuthUseCaseImpl implements AuthUseCasePort {
           "Você já usa os "
               + allowed
               + " operador(es) do seu plano. Em Assinatura, contrate um usuário adicional por R$ "
-              + PlanConfig.EXCESS_PER_OPERATOR.toPlainString().replace('.', ',')
+              + PlanCatalog.EXCESS_PER_OPERATOR.toPlainString().replace('.', ',')
               + "/mês ou mude de plano.");
     }
   }

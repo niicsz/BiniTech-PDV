@@ -4,6 +4,7 @@ import com.binitech.pdv.adapters.inbound.web.generated.model.ErrorDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.TwoFactorErrorDTO;
 import com.binitech.pdv.domain.exception.AuthenticationUnavailableException;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.domain.exception.SessionRejectedException;
 import com.binitech.pdv.domain.exception.TooManyRequestsException;
@@ -202,8 +203,8 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
   }
 
-  @ExceptionHandler(AccessDeniedException.class)
-  public ResponseEntity<ErrorDTO> handleAccessDenied(AccessDeniedException ex) {
+  @ExceptionHandler({AccessDeniedException.class, PermissionDeniedException.class})
+  public ResponseEntity<ErrorDTO> handleAccessDenied(RuntimeException ex) {
     log.warn("Acesso negado: {}", ex.getMessage());
     ErrorDTO error = new ErrorDTO();
     error.setCode("FORBIDDEN");

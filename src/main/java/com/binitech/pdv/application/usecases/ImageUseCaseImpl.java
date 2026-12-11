@@ -13,6 +13,7 @@ import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.StoredImage;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.ImageKind;
@@ -26,7 +27,6 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
 
 public class ImageUseCaseImpl implements ImageUseCasePort {
 
@@ -138,7 +138,8 @@ public class ImageUseCaseImpl implements ImageUseCasePort {
       throw new BusinessException("Escolha logo ou capa.");
     }
     if (!MANAGERS.contains(role)) {
-      throw new AccessDeniedException("Só o administrador da loja altera as imagens do delivery.");
+      throw new PermissionDeniedException(
+          "Só o administrador da loja altera as imagens do delivery.");
     }
   }
 
@@ -209,7 +210,7 @@ public class ImageUseCaseImpl implements ImageUseCasePort {
             .filter(p -> Objects.equals(p.getTenantId(), tenantId))
             .orElseThrow(() -> new ResourceNotFoundException("Produto", "id", productId));
     if (!MANAGERS.contains(role) && !Objects.equals(product.getUserId(), userId)) {
-      throw new AccessDeniedException("Você não tem permissão para alterar este produto.");
+      throw new PermissionDeniedException("Você não tem permissão para alterar este produto.");
     }
     return product;
   }

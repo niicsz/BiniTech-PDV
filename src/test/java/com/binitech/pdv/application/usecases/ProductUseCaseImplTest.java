@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.enums.Role;
 import java.util.List;
@@ -18,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class ProductUseCaseImplTest {
@@ -136,9 +136,9 @@ class ProductUseCaseImplTest {
 
       when(productRepository.findById("p1")).thenReturn(Optional.of(existing));
 
-      AccessDeniedException ex =
+      PermissionDeniedException ex =
           assertThrows(
-              AccessDeniedException.class,
+              PermissionDeniedException.class,
               () ->
                   productUseCase.updateProduct(
                       "p1", updated, "user2", "tenant1", Role.OPERATOR, null));
@@ -231,7 +231,7 @@ class ProductUseCaseImplTest {
       when(productRepository.findById("p1")).thenReturn(Optional.of(existing));
 
       assertThrows(
-          AccessDeniedException.class,
+          PermissionDeniedException.class,
           () -> productUseCase.deactivateProduct("p1", "user2", "tenant1", Role.OPERATOR));
     }
 

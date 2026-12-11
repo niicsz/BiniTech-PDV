@@ -12,12 +12,13 @@ import com.binitech.pdv.config.AsaasException;
 import com.binitech.pdv.config.AsaasGateway;
 import com.binitech.pdv.config.AsaasGateway.CheckoutSession;
 import com.binitech.pdv.config.BillingAsaasConfig;
-import com.binitech.pdv.config.PlanConfig;
-import com.binitech.pdv.config.PlanConfig.PlanLimits;
 import com.binitech.pdv.domain.Invoice;
+import com.binitech.pdv.domain.PlanCatalog;
+import com.binitech.pdv.domain.PlanCatalog.PlanLimits;
 import com.binitech.pdv.domain.Subscription;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.BillingCycle;
@@ -41,7 +42,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
 
 public class BillingUseCaseImpl implements BillingUseCasePort {
 
@@ -89,7 +89,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   }
 
   private Subscription createSubscription(String tenantId, String planTier, BillingCycle cycle) {
-    PlanLimits limits = PlanConfig.getLimits(planTier);
+    PlanLimits limits = PlanCatalog.getLimits(planTier);
     LocalDate today = LocalDate.now(ZoneId.systemDefault());
     LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
     Subscription subscription =
@@ -277,7 +277,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     pending.setPlanTier(tenant.getPlanId().toLowerCase(Locale.ROOT));
     pending.setCycle(tenant.getBillingCycle());
     pending.setStatus(
-        PlanConfig.isFree(tenant.getPlanId())
+        PlanCatalog.isFree(tenant.getPlanId())
             ? SubscriptionStatus.ACTIVE
             : SubscriptionStatus.PENDING);
     pending.setCreatedAt(tenant.getCreatedAt());
@@ -288,7 +288,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   @Override
   public String createCheckoutUrl(String tenantId) {
     Tenant tenant = findTenant(tenantId);
-    if (PlanConfig.isFree(tenant.getPlanId())) {
+    if (PlanCatalog.isFree(tenant.getPlanId())) {
       throw new BusinessException("Plano cortesia não requer pagamento.");
     }
     ensureNoActiveCardSubscription(tenantId);
@@ -306,7 +306,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
           asaasGateway.createSubscriptionCheckout(
               tenant,
               capitalize(tenant.getPlanId()),
-              PlanConfig.amount(tenant.getPlanId(), tenant.getExtraUsers(), cycle),
+              PlanCatalog.amount(tenant.getPlanId(), tenant.getExtraUsers(), cycle),
               cycle,
               successUrl,
               cancelUrl);
@@ -330,7 +330,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   @Override
   public String createPixCheckoutUrl(String tenantId) {
     Tenant tenant = findTenant(tenantId);
-    if (PlanConfig.isFree(tenant.getPlanId())) {
+    if (PlanCatalog.isFree(tenant.getPlanId())) {
       throw new BusinessException("Plano cortesia não requer pagamento.");
     }
     if (!asaasGateway.isConfigured()) {
@@ -349,12 +349,12 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     String planName = capitalize(tenant.getPlanId());
     BigDecimal amount;
     if (cycle == BillingCycle.YEARLY) {
-      amount = PlanConfig.amount(tenant.getPlanId(), tenant.getExtraUsers(), cycle).add(openTotal);
+      amount = PlanCatalog.amount(tenant.getPlanId(), tenant.getExtraUsers(), cycle).add(openTotal);
       planName = open.isEmpty() ? planName : planName + " + fatura em aberto";
     } else {
       amount =
           open.isEmpty()
-              ? PlanConfig.monthlyAmount(tenant.getPlanId(), tenant.getExtraUsers())
+              ? PlanCatalog.monthlyAmount(tenant.getPlanId(), tenant.getExtraUsers())
               : openTotal;
     }
     String baseUrl = stripTrailingSlash(frontendUrl);
@@ -785,10 +785,10 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     ensureBillingManager(role);
     Tenant tenant = findTenant(tenantId);
     String target = planId == null ? "" : planId.trim().toLowerCase(Locale.ROOT);
-    if (!PlanConfig.PAID_PLANS.contains(target)) {
+    if (!PlanCatalog.PAID_PLANS.contains(target)) {
       throw new BusinessException("Escolha um dos planos: Starter, Pro ou Enterprise.");
     }
-    if (PlanConfig.isFree(tenant.getPlanId())) {
+    if (PlanCatalog.isFree(tenant.getPlanId())) {
       throw new BusinessException("O plano cortesia não pode ser alterado por aqui.");
     }
     if (target.equalsIgnoreCase(tenant.getPlanId())) {
@@ -796,7 +796,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     }
     ensureOutsideAnnualLock(tenantId);
     long operators = operatorsInUse(tenantId);
-    int newLimit = PlanConfig.operatorLimit(target, tenant.getExtraUsers());
+    int newLimit = PlanCatalog.operatorLimit(target, tenant.getExtraUsers());
     if (operators > newLimit) {
       throw new BusinessException(
           "Você tem "
@@ -807,7 +807,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
               + newLimit
               + ". Desative operadores ou contrate usuários adicionais antes de mudar.");
     }
-    int productLimit = PlanConfig.getLimits(target).maxProducts();
+    int productLimit = PlanCatalog.getLimits(target).maxProducts();
     long activeProducts = productRepository.countByTenantIdAndActiveTrue(tenantId);
     if (activeProducts > productLimit) {
       throw new BusinessException(
@@ -847,15 +847,15 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   public PlanOverview setExtraUsers(String tenantId, int extraUsers, Role role) {
     ensureBillingManager(role);
     Tenant tenant = findTenant(tenantId);
-    if (PlanConfig.isFree(tenant.getPlanId())) {
+    if (PlanCatalog.isFree(tenant.getPlanId())) {
       throw new BusinessException("O plano cortesia já tem usuários ilimitados.");
     }
-    if (extraUsers < 0 || extraUsers > PlanConfig.MAX_EXTRA_USERS) {
+    if (extraUsers < 0 || extraUsers > PlanCatalog.MAX_EXTRA_USERS) {
       throw new BusinessException(
-          "Escolha de 0 a " + PlanConfig.MAX_EXTRA_USERS + " usuários adicionais.");
+          "Escolha de 0 a " + PlanCatalog.MAX_EXTRA_USERS + " usuários adicionais.");
     }
     long operators = operatorsInUse(tenantId);
-    int newLimit = PlanConfig.operatorLimit(tenant.getPlanId(), extraUsers);
+    int newLimit = PlanCatalog.operatorLimit(tenant.getPlanId(), extraUsers);
     if (operators > newLimit) {
       throw new BusinessException(
           "Você tem "
@@ -887,20 +887,20 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
 
   private PlanOverview overview(Tenant tenant, String checkoutUrl) {
     String plan = tenant.getPlanId() == null ? "" : tenant.getPlanId().toLowerCase(Locale.ROOT);
-    boolean free = PlanConfig.isFree(plan);
+    boolean free = PlanCatalog.isFree(plan);
     Optional<Subscription> subscription = subscriptionRepository.findByTenantId(tenant.getId());
     List<PlanOption> options =
-        PlanConfig.PAID_PLANS.stream()
+        PlanCatalog.PAID_PLANS.stream()
             .map(
                 id -> {
-                  PlanLimits limits = PlanConfig.getLimits(id);
+                  PlanLimits limits = PlanCatalog.getLimits(id);
                   return new PlanOption(
                       id,
                       limits.maxProducts(),
                       limits.maxSalesPerMonth(),
                       limits.maxOperators(),
                       limits.baseMonthlyFee(),
-                      PlanConfig.perCycle(limits.baseMonthlyFee(), BillingCycle.YEARLY));
+                      PlanCatalog.perCycle(limits.baseMonthlyFee(), BillingCycle.YEARLY));
                 })
             .toList();
     Cycle cycle =
@@ -908,9 +908,9 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
             tenant.getBillingCycle(),
             free
                 ? BigDecimal.ZERO
-                : PlanConfig.amount(plan, tenant.getExtraUsers(), BillingCycle.YEARLY),
-            PlanConfig.perCycle(PlanConfig.EXCESS_PER_OPERATOR, BillingCycle.YEARLY),
-            PlanConfig.YEARLY_MONTHS_CHARGED,
+                : PlanCatalog.amount(plan, tenant.getExtraUsers(), BillingCycle.YEARLY),
+            PlanCatalog.perCycle(PlanCatalog.EXCESS_PER_OPERATOR, BillingCycle.YEARLY),
+            PlanCatalog.YEARLY_MONTHS_CHARGED,
             subscription
                 .filter(s -> s.getStatus() == SubscriptionStatus.ACTIVE)
                 .map(Subscription::getCurrentPeriodEnd)
@@ -920,9 +920,9 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
         plan,
         tenant.getExtraUsers(),
         operatorsInUse(tenant.getId()),
-        free ? Integer.MAX_VALUE : PlanConfig.operatorLimit(plan, tenant.getExtraUsers()),
-        free ? BigDecimal.ZERO : PlanConfig.monthlyAmount(plan, tenant.getExtraUsers()),
-        PlanConfig.EXCESS_PER_OPERATOR,
+        free ? Integer.MAX_VALUE : PlanCatalog.operatorLimit(plan, tenant.getExtraUsers()),
+        free ? BigDecimal.ZERO : PlanCatalog.monthlyAmount(plan, tenant.getExtraUsers()),
+        PlanCatalog.EXCESS_PER_OPERATOR,
         subscription.filter(BillingUseCaseImpl::isRecurringCard).isPresent(),
         options,
         tenant.getTrialEndsAt(),
@@ -944,7 +944,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     } catch (IllegalArgumentException _) {
       throw new BusinessException("Escolha a cobrança mensal ou anual.");
     }
-    if (PlanConfig.isFree(tenant.getPlanId())) {
+    if (PlanCatalog.isFree(tenant.getPlanId())) {
       throw new BusinessException("O plano cortesia não tem cobrança.");
     }
     if (target == tenant.getBillingCycle()) {
@@ -1017,7 +1017,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
           asaasGateway.createSubscriptionCheckout(
               tenant,
               planName,
-              PlanConfig.amount(plan, extraUsers, cycle),
+              PlanCatalog.amount(plan, extraUsers, cycle),
               cycle,
               baseUrl + BILLING_SUCCESS_PATH,
               baseUrl + BILLING_PATH);
@@ -1117,7 +1117,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
               }
               long unusedDays = ChronoUnit.DAYS.between(today, s.getCurrentPeriodEnd());
               String plan = hasText(s.getPlanTier()) ? s.getPlanTier() : tenant.getPlanId();
-              return PlanConfig.amount(plan, tenant.getExtraUsers(), cycle)
+              return PlanCatalog.amount(plan, tenant.getExtraUsers(), cycle)
                   .multiply(BigDecimal.valueOf(unusedDays))
                   .divide(BigDecimal.valueOf(cycleDays), 2, RoundingMode.HALF_UP);
             })
@@ -1139,7 +1139,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     BillingCycle cycle = BillingCycle.orMonthly(change.cycle());
     LocalDate today = LocalDate.now(ZoneId.systemDefault());
     LocalDate periodEnd = cycle.periodEnd(today);
-    BigDecimal newAmount = PlanConfig.amount(change.planId(), change.extraUsers(), cycle);
+    BigDecimal newAmount = PlanCatalog.amount(change.planId(), change.extraUsers(), cycle);
     if (newAmount.signum() <= 0) {
       return null;
     }
@@ -1203,7 +1203,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
 
   private static void ensureBillingManager(Role role) {
     if (role != Role.TENANT_ADMIN && role != Role.ADMIN) {
-      throw new AccessDeniedException("Só o administrador da loja altera o plano.");
+      throw new PermissionDeniedException("Só o administrador da loja altera o plano.");
     }
   }
 }

@@ -14,6 +14,7 @@ import com.binitech.pdv.domain.PixSettings;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.DeliveryOrderStatus;
@@ -30,7 +31,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
 
 public class PixUseCaseImpl implements PixUseCasePort {
 
@@ -79,7 +79,7 @@ public class PixUseCaseImpl implements PixUseCasePort {
   public PixSettings updateSettings(Operator operator, SettingsUpdate update) {
     requireEnabled();
     if (!isAdmin(operator.role())) {
-      throw new AccessDeniedException("Só o administrador da loja altera o Pix.");
+      throw new PermissionDeniedException("Só o administrador da loja altera o Pix.");
     }
     PixSettings current = settingsOf(operator.tenantId());
     String token = current.accessToken();

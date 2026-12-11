@@ -8,6 +8,7 @@ import com.binitech.pdv.application.ports.inbound.ProductImportIntegrationUseCas
 import com.binitech.pdv.application.ports.outbound.*;
 import com.binitech.pdv.application.ports.outbound.ProductImportReceiptRepositoryPort.Receipt;
 import com.binitech.pdv.domain.*;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.utils.enums.*;
 import java.math.BigDecimal;
 import java.util.*;
@@ -16,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class ProductImportIntegrationUseCaseTest {
@@ -145,7 +145,7 @@ class ProductImportIntegrationUseCaseTest {
     when(users.findByIdAndTenantId("user-a", "tenant-b")).thenReturn(Optional.empty());
     ImportIdentity forged = new ImportIdentity("user-a", "tenant-b");
 
-    assertThrows(AccessDeniedException.class, () -> useCase.authorize(forged));
+    assertThrows(PermissionDeniedException.class, () -> useCase.authorize(forged));
     verify(products, never()).saveAll(anyList());
   }
 

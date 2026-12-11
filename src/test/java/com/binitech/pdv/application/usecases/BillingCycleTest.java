@@ -24,11 +24,12 @@ import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.config.AsaasGateway;
 import com.binitech.pdv.config.AsaasGateway.CheckoutSession;
 import com.binitech.pdv.config.BillingAsaasConfig;
-import com.binitech.pdv.config.PlanConfig;
 import com.binitech.pdv.domain.Invoice;
+import com.binitech.pdv.domain.PlanCatalog;
 import com.binitech.pdv.domain.Subscription;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.InvoiceStatus;
 import com.binitech.pdv.utils.enums.Role;
@@ -49,7 +50,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -116,11 +116,11 @@ class BillingCycleTest {
   @Test
   @DisplayName("Anual custa 10 mensalidades, inclusive os usuários adicionais")
   void yearlyCostsTenMonths() {
-    assertEquals(10, PlanConfig.YEARLY_MONTHS_CHARGED);
-    assertEquals(new BigDecimal("990.00"), PlanConfig.amount("starter", 0, BillingCycle.YEARLY));
-    assertEquals(new BigDecimal("1590.00"), PlanConfig.amount("starter", 2, BillingCycle.YEARLY));
-    assertEquals(new BigDecimal("159.00"), PlanConfig.amount("starter", 2, BillingCycle.MONTHLY));
-    assertEquals(new BigDecimal("149.00"), PlanConfig.amount("pro", 0, null));
+    assertEquals(10, PlanCatalog.YEARLY_MONTHS_CHARGED);
+    assertEquals(new BigDecimal("990.00"), PlanCatalog.amount("starter", 0, BillingCycle.YEARLY));
+    assertEquals(new BigDecimal("1590.00"), PlanCatalog.amount("starter", 2, BillingCycle.YEARLY));
+    assertEquals(new BigDecimal("159.00"), PlanCatalog.amount("starter", 2, BillingCycle.MONTHLY));
+    assertEquals(new BigDecimal("149.00"), PlanCatalog.amount("pro", 0, null));
   }
 
   @Test
@@ -461,7 +461,7 @@ class BillingCycleTest {
     assertThrows(
         BusinessException.class, () -> billing.changeCycle("t1", "WEEKLY", Role.TENANT_ADMIN));
     assertThrows(
-        AccessDeniedException.class, () -> billing.changeCycle("t1", "YEARLY", Role.OPERATOR));
+        PermissionDeniedException.class, () -> billing.changeCycle("t1", "YEARLY", Role.OPERATOR));
     tenant.setPlanId("free");
     assertThrows(
         BusinessException.class, () -> billing.changeCycle("t1", "YEARLY", Role.TENANT_ADMIN));

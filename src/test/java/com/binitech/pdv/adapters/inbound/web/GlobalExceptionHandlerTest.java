@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.binitech.pdv.adapters.inbound.web.generated.model.ErrorDTO;
 import com.binitech.pdv.domain.exception.AuthenticationUnavailableException;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import java.time.LocalDate;
 import java.util.List;
@@ -100,6 +101,17 @@ class GlobalExceptionHandlerTest {
     AccessDeniedException ex = new AccessDeniedException("Acesso negado");
 
     ResponseEntity<ErrorDTO> response = handler.handleAccessDenied(ex);
+
+    assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    assertEquals("FORBIDDEN", response.getBody().getCode());
+    assertTrue(response.getBody().getMessage().contains("permissão"));
+  }
+
+  @Test
+  @DisplayName("PermissionDeniedException do domínio deve retornar 403")
+  void handlePermissionDenied_shouldReturn403() {
+    ResponseEntity<ErrorDTO> response =
+        handler.handleAccessDenied(new PermissionDeniedException("Sem permissão"));
 
     assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
     assertEquals("FORBIDDEN", response.getBody().getCode());

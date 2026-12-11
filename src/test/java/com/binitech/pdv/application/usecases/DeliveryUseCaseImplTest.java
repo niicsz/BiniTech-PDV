@@ -29,6 +29,7 @@ import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.enums.DeliveryFulfillment;
 import com.binitech.pdv.utils.enums.DeliveryOrderStatus;
@@ -54,7 +55,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -490,7 +490,8 @@ class DeliveryUseCaseImplTest {
     changes.setEnabled(true);
     changes.setWhatsapp("(11) 91234-5678");
     assertThrows(
-        AccessDeniedException.class, () -> useCase.updateSettings(TENANT, changes, Role.OPERATOR));
+        PermissionDeniedException.class,
+        () -> useCase.updateSettings(TENANT, changes, Role.OPERATOR));
     when(stores.save(any())).thenAnswer(inv -> inv.getArgument(0));
     DeliveryStore saved = useCase.updateSettings(TENANT, changes, Role.TENANT_ADMIN).store();
     assertEquals("5511912345678", saved.getWhatsapp());

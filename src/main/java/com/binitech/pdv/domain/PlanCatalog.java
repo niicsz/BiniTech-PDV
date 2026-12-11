@@ -1,13 +1,11 @@
-package com.binitech.pdv.config;
+package com.binitech.pdv.domain;
 
 import com.binitech.pdv.utils.enums.BillingCycle;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
-import org.springframework.context.annotation.Configuration;
 
-@Configuration
-public class PlanConfig {
+public class PlanCatalog {
 
   public static final String PLAN_FREE = "free";
   public static final int UNLIMITED = Integer.MAX_VALUE;

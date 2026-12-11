@@ -5,11 +5,11 @@ import com.binitech.pdv.application.ports.outbound.*;
 import com.binitech.pdv.application.ports.outbound.ProductImportReceiptRepositoryPort.Receipt;
 import com.binitech.pdv.domain.*;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.utils.enums.*;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
-import org.springframework.security.access.AccessDeniedException;
 
 public class ProductImportIntegrationUseCase implements ProductImportIntegrationUseCasePort {
   private final ProductRepositoryPort products;
@@ -251,8 +251,8 @@ public class ProductImportIntegrationUseCase implements ProductImportIntegration
     return role == Role.ADMIN || role == Role.TENANT_ADMIN || role == Role.SUPER_ADMIN;
   }
 
-  private static AccessDeniedException denied() {
-    return new AccessDeniedException("Usuário ou tenant sem permissão para importar.");
+  private static PermissionDeniedException denied() {
+    return new PermissionDeniedException("Usuário ou tenant sem permissão para importar.");
   }
 
   private static String safeMessage(RuntimeException e) {
