@@ -18,7 +18,6 @@ import com.binitech.pdv.domain.CashMovement;
 import com.binitech.pdv.domain.CashSession;
 import com.binitech.pdv.domain.CashSessionSummary;
 import com.binitech.pdv.utils.enums.CashMovementType;
-import com.binitech.pdv.utils.enums.CashSessionStatus;
 import com.binitech.pdv.utils.enums.Role;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -93,10 +92,14 @@ public class CashSessionController implements CashSessionsApi {
 
   private CashSessionDTO toDto(CashSessionView view) {
     CashSessionDTO dto = fullDto(view);
-    if (blindCount() && view.session().getStatus() == CashSessionStatus.OPEN) {
+    if (blindCount()) {
       dto.openingAmount(null).movements(List.of()).difference(null);
       if (dto.getSummary() != null) {
         dto.getSummary()
+            .receivedByMethod(
+                dto.getSummary().getReceivedByMethod().stream()
+                    .filter(total -> total.getMethod() != PaymentMethodEnum.CASH)
+                    .toList())
             .cashSales(null)
             .cashRefunds(null)
             .supplies(null)
