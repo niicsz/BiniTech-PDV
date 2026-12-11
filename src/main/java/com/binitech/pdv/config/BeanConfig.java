@@ -181,14 +181,14 @@ public class BeanConfig {
       @Value("${app.frontend-url:http://localhost:4200}") String frontendUrl) {
     log.info("Configurando DeliveryUseCasePort (delivery {})", deliveryEnabled ? "ativo" : OFF);
     return new DeliveryUseCaseImpl(
-        new DeliveryUseCaseImpl.Options(deliveryEnabled, frontendUrl, Clock.systemUTC()),
+        new DeliveryUseCaseImpl.Options(
+            deliveryEnabled, frontendUrl, Clock.systemUTC(), deliveryCouponRepositoryPort),
         deliveryStoreRepositoryPort,
         deliveryOrderRepositoryPort,
         tenantRepositoryPort,
         productRepositoryPort,
         saleUseCasePort,
-        pixUseCasePort,
-        deliveryCouponRepositoryPort);
+        pixUseCasePort);
   }
 
   @Bean

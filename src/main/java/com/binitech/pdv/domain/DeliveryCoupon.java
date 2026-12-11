@@ -75,8 +75,8 @@ public class DeliveryCoupon {
   public double discountFor(double subtotal) {
     double discount =
         kind == CouponKind.PERCENT ? Money.round(subtotal * value / 100) : Money.round(value);
-    double ceiling = Money.round(subtotal - 0.01);
-    return Math.max(0, Math.min(discount, ceiling));
+    double ceiling = Math.max(0, Money.round(subtotal - 0.01));
+    return Math.clamp(discount, 0, ceiling);
   }
 
   public String description() {
