@@ -7,8 +7,10 @@ import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.Quantity;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -57,7 +59,7 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
         @CacheEvict(value = "products_all", allEntries = true)
       })
   public boolean decreaseStock(String productId, String tenantId, BigDecimal quantity) {
-    BigDecimal normalized = Quantity.orZero(quantity);
+    BigDecimal normalized = Objects.requireNonNull(quantity, "quantity");
     Decimal128 amount = decimal(normalized);
     Query query =
         Query.query(
@@ -271,6 +273,6 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
   }
 
   private static Decimal128 decimal(BigDecimal value) {
-    return new Decimal128(Quantity.orZero(value));
+    return new Decimal128(value.setScale(Quantity.SCALE, RoundingMode.HALF_UP));
   }
 }
