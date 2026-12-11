@@ -34,15 +34,23 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       - name: Conferir o CI deste commit
-        if: github.event_name == 'workflow_dispatch'
+        id: ci
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENTO: ${{ github.event_name }}
+          RUN_CI: ${{ github.event.workflow_run.id }}
         run: |
-          estado=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" --limit 1 --json headSha,headBranch,event,status,conclusion --jq ".[0] | select(.headSha == \"$GITHUB_SHA\" and .headBranch == \"main\" and .event == \"push\" and .status == \"completed\") | .conclusion")
+          if [ "$EVENTO" = "workflow_run" ]; then
+            echo "run=$RUN_CI" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          linha=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" --limit 1 --json databaseId,headSha,headBranch,event,status,conclusion --jq ".[0] | select(.headSha == \"$GITHUB_SHA\" and .headBranch == \"main\" and .event == \"push\" and .status == \"completed\") | \"\\(.conclusion) \\(.databaseId)\"")
+          estado=${linha%% *}
           if [ "$estado" != "success" ]; then
             echo "::error::O CI do push na main para $GITHUB_SHA não passou (estado: ${estado:-sem execução}); rode o CI antes de publicar."
             exit 1
           fi
+          echo "run=${linha##* }" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -50,6 +58,14 @@ jobs:
 
       - id: tag
         run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Baixar o jar testado no CI
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: app-jar
+          path: docker-jar
+          run-id: ${{ steps.ci.outputs.run }}
+          github-token: ${{ github.token }}
 
       - uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2
 
@@ -62,6 +78,7 @@ jobs:
       - uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
         with:
           context: .
+          target: prebuilt
           push: true
           tags: ${{ env.IMAGEM }}:${{ steps.tag.outputs.tag }}
           cache-from: type=gha
