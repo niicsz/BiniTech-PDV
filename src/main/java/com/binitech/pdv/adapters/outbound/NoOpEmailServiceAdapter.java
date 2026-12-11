@@ -1,6 +1,7 @@
 package com.binitech.pdv.adapters.outbound;
 
 import com.binitech.pdv.application.ports.outbound.EmailServicePort;
+import com.binitech.pdv.domain.CashClosingEmail;
 import com.binitech.pdv.domain.TrialEmail;
 import com.binitech.pdv.utils.LogSanitizer;
 import org.slf4j.Logger;
@@ -48,5 +49,10 @@ public class NoOpEmailServiceAdapter implements EmailServicePort {
   @Override
   public void sendTrialEmail(String to, String tenantName, TrialEmail step) {
     log.info("[EMAIL-NOOP] E-mail do teste grátis não enviado: etapa={}", step);
+  }
+
+  @Override
+  public void sendCashClosingEmail(String to, String tenantName, CashClosingEmail closing) {
+    log.info("[EMAIL-NOOP] E-mail de fechamento de caixa não enviado");
   }
 }

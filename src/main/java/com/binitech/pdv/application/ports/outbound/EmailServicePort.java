@@ -1,5 +1,6 @@
 package com.binitech.pdv.application.ports.outbound;
 
+import com.binitech.pdv.domain.CashClosingEmail;
 import com.binitech.pdv.domain.TrialEmail;
 
 public interface EmailServicePort {
@@ -12,4 +13,6 @@ public interface EmailServicePort {
   void sendPasswordResetEmail(String to, String tenantName, String username, String resetLink);
 
   void sendTrialEmail(String to, String tenantName, TrialEmail step);
+
+  void sendCashClosingEmail(String to, String tenantName, CashClosingEmail closing);
 }

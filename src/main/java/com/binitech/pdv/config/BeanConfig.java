@@ -154,13 +154,17 @@ public class BeanConfig {
       CashSessionRepositoryPort cashSessionRepositoryPort,
       SaleRepositoryPort saleRepositoryPort,
       DeliveryOrderRepositoryPort deliveryOrderRepositoryPort,
+      TenantRepositoryPort tenantRepositoryPort,
+      EmailServicePort emailServicePort,
       @Value("${app.business-time-zone:America/Sao_Paulo}") String businessTimeZone) {
     return new CashSessionUseCaseImpl(
         cashSessionRepositoryPort,
         saleRepositoryPort,
         deliveryOrderRepositoryPort,
         Clock.systemUTC(),
-        ZoneId.of(businessTimeZone));
+        ZoneId.of(businessTimeZone),
+        tenantRepositoryPort,
+        emailServicePort);
   }
 
   @Bean

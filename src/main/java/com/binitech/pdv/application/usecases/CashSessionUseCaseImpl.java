@@ -3,7 +3,10 @@ package com.binitech.pdv.application.usecases;
 import com.binitech.pdv.application.ports.inbound.CashSessionUseCasePort;
 import com.binitech.pdv.application.ports.outbound.CashSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryOrderRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.EmailServicePort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
+import com.binitech.pdv.domain.CashClosingEmail;
 import com.binitech.pdv.domain.CashMovement;
 import com.binitech.pdv.domain.CashSession;
 import com.binitech.pdv.domain.CashSessionSummary;
@@ -47,6 +50,8 @@ public class CashSessionUseCaseImpl implements CashSessionUseCasePort {
   private final DeliveryOrderRepositoryPort deliveryOrders;
   private final Clock clock;
   private final ZoneId businessZone;
+  private final TenantRepositoryPort tenants;
+  private final EmailServicePort emails;
 
   public CashSessionUseCaseImpl(
       CashSessionRepositoryPort sessions,
@@ -54,11 +59,24 @@ public class CashSessionUseCaseImpl implements CashSessionUseCasePort {
       DeliveryOrderRepositoryPort deliveryOrders,
       Clock clock,
       ZoneId businessZone) {
+    this(sessions, sales, deliveryOrders, clock, businessZone, null, null);
+  }
+
+  public CashSessionUseCaseImpl(
+      CashSessionRepositoryPort sessions,
+      SaleRepositoryPort sales,
+      DeliveryOrderRepositoryPort deliveryOrders,
+      Clock clock,
+      ZoneId businessZone,
+      TenantRepositoryPort tenants,
+      EmailServicePort emails) {
     this.sessions = sessions;
     this.sales = sales;
     this.deliveryOrders = deliveryOrders;
     this.clock = clock;
     this.businessZone = businessZone;
+    this.tenants = tenants;
+    this.emails = emails;
   }
 
   @Override
@@ -152,7 +170,30 @@ public class CashSessionUseCaseImpl implements CashSessionUseCasePort {
           session.getCountedAmount(),
           session.getDifference());
     }
+    notifyStoreOwner(operator.tenantId(), session, summary);
     return new CashSessionView(session, summary, 0);
+  }
+
+  private void notifyStoreOwner(String tenantId, CashSession session, CashSessionSummary summary) {
+    if (tenants == null || emails == null) {
+      return;
+    }
+    try {
+      tenants
+          .findById(tenantId)
+          .filter(tenant -> tenant.getBillingEmail() != null && !tenant.getBillingEmail().isBlank())
+          .ifPresent(
+              tenant ->
+                  emails.sendCashClosingEmail(
+                      tenant.getBillingEmail(),
+                      tenant.getName(),
+                      CashClosingEmail.of(session, summary, businessZone)));
+    } catch (RuntimeException e) {
+      log.warn(
+          "Caixa fechado, mas o e-mail do fechamento não foi enviado: sessão={} motivo={}",
+          LogSanitizer.maskId(session.getId()),
+          e.getClass().getSimpleName());
+    }
   }
 
   @Override

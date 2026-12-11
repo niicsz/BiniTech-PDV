@@ -2,6 +2,7 @@ package com.binitech.pdv.adapters.outbound;
 
 import com.binitech.pdv.application.ports.outbound.EmailServicePort;
 import com.binitech.pdv.config.RabbitMQConfig;
+import com.binitech.pdv.domain.CashClosingEmail;
 import com.binitech.pdv.domain.EmailEvent;
 import com.binitech.pdv.domain.TrialEmail;
 import org.slf4j.Logger;
@@ -57,5 +58,14 @@ public class RabbitMQEmailPublisher implements EmailServicePort {
         RabbitMQConfig.EMAIL_ROUTING_KEY,
         EmailEvent.trial(to, tenantName, step));
     log.info("E-mail do teste grátis enfileirado: etapa={}", step);
+  }
+
+  @Override
+  public void sendCashClosingEmail(String to, String tenantName, CashClosingEmail closing) {
+    rabbitTemplate.convertAndSend(
+        RabbitMQConfig.EMAIL_EXCHANGE,
+        RabbitMQConfig.EMAIL_ROUTING_KEY,
+        EmailEvent.cashClosing(to, tenantName, closing));
+    log.info("E-mail de fechamento de caixa enfileirado");
   }
 }
