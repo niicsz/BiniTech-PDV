@@ -73,6 +73,12 @@ public class Product implements Serializable {
     this.preorder = preorder;
   }
 
+  public void changePreorder(Boolean requested) {
+    if (requested != null) {
+      this.preorder = requested;
+    }
+  }
+
   public boolean acceptsPreorder() {
     return Boolean.TRUE.equals(preorder);
   }

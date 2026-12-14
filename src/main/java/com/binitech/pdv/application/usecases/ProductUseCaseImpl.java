@@ -161,9 +161,7 @@ public class ProductUseCaseImpl implements ProductUseCasePort {
     existing.setClassTrib(product.getClassTrib());
     existing.setSimplesActivity(product.getSimplesActivity());
     existing.setDeliveryVisible(product.isDeliveryVisible());
-    if (product.getPreorder() != null) {
-      existing.setPreorder(product.getPreorder());
-    }
+    existing.changePreorder(product.getPreorder());
     if (Boolean.TRUE.equals(activeOverride) && !existing.isActive()) {
       ensureProductSlot(tenantId);
     }
