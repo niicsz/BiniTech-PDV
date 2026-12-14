@@ -8,6 +8,7 @@ import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryOrderDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryOrderItemDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryOrderStatusDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryPaymentMethodDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.DeliveryScheduleDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.DeliverySettingsDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PlaceDeliveryOrderDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PlaceDeliveryOrderItemDTO;
@@ -18,6 +19,7 @@ import com.binitech.pdv.adapters.inbound.web.generated.model.PublicDeliveryProdu
 import com.binitech.pdv.adapters.inbound.web.generated.model.PublicDeliveryStoreDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.SaveDeliveryCouponDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.UpdateDeliverySettingsDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.WeekDayDTO;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort.CouponQuote;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort.OrderLine;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort.OrderRequest;
@@ -28,6 +30,7 @@ import com.binitech.pdv.domain.DeliveryAddress;
 import com.binitech.pdv.domain.DeliveryCoupon;
 import com.binitech.pdv.domain.DeliveryOrder;
 import com.binitech.pdv.domain.DeliveryOrderItem;
+import com.binitech.pdv.domain.DeliverySchedule;
 import com.binitech.pdv.domain.DeliveryStore;
 import com.binitech.pdv.domain.PixCharge;
 import com.binitech.pdv.domain.Product;
@@ -35,7 +38,9 @@ import com.binitech.pdv.utils.enums.CouponKind;
 import com.binitech.pdv.utils.enums.DeliveryFulfillment;
 import com.binitech.pdv.utils.enums.DeliveryOrderStatus;
 import com.binitech.pdv.utils.enums.DeliveryPaymentMethod;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -72,6 +77,7 @@ public class DeliveryWebMapper {
         .pickupAddress(store.getPickupAddress())
         .acceptedPayments(payments(store.getAcceptedPayments()))
         .pixKey(store.getPixKey())
+        .schedule(toDto(store.getSchedule()))
         .logoUrl(images.urlOf(store.getLogoKey()))
         .coverUrl(images.urlOf(store.getCoverKey()));
   }
@@ -95,6 +101,7 @@ public class DeliveryWebMapper {
     }
     store.setAcceptedPayments(methods);
     store.setPixKey(dto.getPixKey());
+    store.setSchedule(schedule(dto.getSchedule()));
     return store;
   }
 
@@ -118,6 +125,7 @@ public class DeliveryWebMapper {
         .notes(order.getNotes())
         .saleId(order.getSaleId())
         .paidAt(time(order.getPaidAt()))
+        .scheduledFor(time(order.getScheduledFor()))
         .createdAt(time(order.getCreatedAt()))
         .updatedAt(time(order.getUpdatedAt()));
   }
@@ -143,7 +151,11 @@ public class DeliveryWebMapper {
         .pickupAddress(store.getPickupAddress())
         .acceptedPayments(payments(store.getAcceptedPayments()))
         .pixIntegrated(view.pixIntegrated())
-        .products(view.products().stream().map(this::toPublicProduct).toList());
+        .schedule(store.getSchedule().enabled() ? toDto(store.getSchedule()) : null)
+        .products(
+            view.products().stream()
+                .map(product -> toPublicProduct(product, store.getSchedule().enabled()))
+                .toList());
   }
 
   public PlacedDeliveryOrderDTO toDto(PlacedOrder placed) {
@@ -167,6 +179,7 @@ public class DeliveryWebMapper {
         .paid(order.isPaid())
         .pix(toDto(placed.pix()))
         .whatsappUrl(placed.whatsappUrl())
+        .scheduledFor(time(order.getScheduledFor()))
         .createdAt(time(order.getCreatedAt()));
   }
 
@@ -205,7 +218,8 @@ public class DeliveryWebMapper {
         dto.getChangeFor(),
         dto.getNotes(),
         lines(dto.getItems()),
-        dto.getCouponCode());
+        dto.getCouponCode(),
+        dto.getScheduledFor() == null ? null : dto.getScheduledFor().toInstant());
   }
 
   public static List<OrderLine> lines(List<PlaceDeliveryOrderItemDTO> items) {
@@ -225,7 +239,36 @@ public class DeliveryWebMapper {
     return dto == null ? null : DeliveryOrderStatus.valueOf(dto.getValue());
   }
 
-  private PublicDeliveryProductDTO toPublicProduct(Product product) {
+  private static DeliveryScheduleDTO toDto(DeliverySchedule schedule) {
+    return new DeliveryScheduleDTO()
+        .enabled(schedule.enabled())
+        .minHours(schedule.minHours())
+        .maxDays(schedule.maxDays())
+        .opensAt(schedule.opensAt().toString())
+        .closesAt(schedule.closesAt().toString())
+        .days(
+            schedule.days().stream()
+                .sorted()
+                .map(day -> WeekDayDTO.fromValue(day.name()))
+                .toList());
+  }
+
+  private static DeliverySchedule schedule(DeliveryScheduleDTO dto) {
+    if (dto == null) {
+      return null;
+    }
+    EnumSet<DayOfWeek> days = EnumSet.noneOf(DayOfWeek.class);
+    dto.getDays().forEach(day -> days.add(DayOfWeek.valueOf(day.getValue())));
+    return new DeliverySchedule(
+        Boolean.TRUE.equals(dto.getEnabled()),
+        dto.getMinHours(),
+        dto.getMaxDays(),
+        LocalTime.parse(dto.getOpensAt()),
+        LocalTime.parse(dto.getClosesAt()),
+        days);
+  }
+
+  private PublicDeliveryProductDTO toPublicProduct(Product product, boolean acceptsSchedule) {
     int stock = Math.max(0, product.getStockQuantity().intValue());
     return new PublicDeliveryProductDTO()
         .id(product.getId())
@@ -238,6 +281,7 @@ public class DeliveryWebMapper {
         .price(product.getPrice())
         .available(stock > 0)
         .maxQuantity(Math.min(stock, MAX_QUANTITY))
+        .preorder(acceptsSchedule && product.acceptsPreorder())
         .imageUrl(images.urlOf(product.getImageKey()));
   }
 

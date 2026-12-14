@@ -26,6 +26,7 @@ public class Product implements Serializable {
   private String classTrib;
   private String simplesActivity;
   private boolean deliveryVisible;
+  private Boolean preorder;
   private String imageKey;
 
   public Product() {
@@ -62,6 +63,18 @@ public class Product implements Serializable {
 
   public void setDeliveryVisible(boolean deliveryVisible) {
     this.deliveryVisible = deliveryVisible;
+  }
+
+  public Boolean getPreorder() {
+    return preorder;
+  }
+
+  public void setPreorder(Boolean preorder) {
+    this.preorder = preorder;
+  }
+
+  public boolean acceptsPreorder() {
+    return Boolean.TRUE.equals(preorder);
   }
 
   public String getNcm() {

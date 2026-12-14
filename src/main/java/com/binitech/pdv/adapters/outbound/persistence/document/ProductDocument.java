@@ -47,6 +47,7 @@ public class ProductDocument {
   private String cfop;
   private String csosn;
   private boolean deliveryVisible;
+  private Boolean preorder;
   private String imageKey;
   private String simplesActivity;
   private String classTrib;

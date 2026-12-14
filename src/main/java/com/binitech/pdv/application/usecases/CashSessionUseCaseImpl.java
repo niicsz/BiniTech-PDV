@@ -244,12 +244,15 @@ public class CashSessionUseCaseImpl implements CashSessionUseCasePort {
     if (deliveryOrders == null) {
       return 0;
     }
-    int pending = 0;
+    LocalDate today = LocalDate.now(clock.withZone(businessZone));
+    long pending = 0;
     for (DeliveryOrderStatus status : PENDING_ORDERS) {
       pending +=
-          deliveryOrders.findRecent(session.getTenantId(), status, PENDING_ORDERS_LIMIT).size();
+          deliveryOrders.findRecent(session.getTenantId(), status, PENDING_ORDERS_LIMIT).stream()
+              .filter(order -> !order.isScheduledAfter(today))
+              .count();
     }
-    return pending;
+    return (int) pending;
   }
 
   private CashSession findAccessible(Operator operator, String sessionId) {

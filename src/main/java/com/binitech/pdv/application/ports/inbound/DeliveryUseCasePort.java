@@ -12,6 +12,7 @@ import com.binitech.pdv.utils.enums.DeliveryOrderStatus;
 import com.binitech.pdv.utils.enums.DeliveryPaymentMethod;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.Role;
+import java.time.Instant;
 import java.util.List;
 
 public interface DeliveryUseCasePort {
@@ -58,5 +59,6 @@ public interface DeliveryUseCasePort {
       Double changeFor,
       String notes,
       List<OrderLine> items,
-      String couponCode) {}
+      String couponCode,
+      Instant scheduledFor) {}
 }

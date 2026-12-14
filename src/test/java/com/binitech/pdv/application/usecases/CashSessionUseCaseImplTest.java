@@ -169,6 +169,23 @@ class CashSessionUseCaseImplTest {
   }
 
   @Test
+  @DisplayName("Encomenda para outro dia não conta como pedido pendente no fechamento")
+  void ignoresOrdersScheduledForAnotherDay() {
+    DeliveryOrder tonight = new DeliveryOrder();
+    tonight.setScheduledFor(Instant.parse("2026-11-07T02:59:00Z"));
+    DeliveryOrder tomorrow = new DeliveryOrder();
+    tomorrow.setScheduledFor(Instant.parse("2026-11-07T03:00:00Z"));
+    when(sessions.findOpen("t1", "u1")).thenReturn(Optional.of(openSession("u1", 0)));
+    when(sales.findForCashSession("t1", "s1")).thenReturn(List.of());
+    when(deliveryOrders.findRecent(eq("t1"), any(DeliveryOrderStatus.class), anyInt()))
+        .thenReturn(List.of());
+    when(deliveryOrders.findRecent(eq("t1"), eq(DeliveryOrderStatus.ACCEPTED), anyInt()))
+        .thenReturn(List.of(new DeliveryOrder(), tonight, tomorrow));
+
+    assertThat(useCase.current(OPERATOR).orElseThrow().pendingDeliveryOrders()).isEqualTo(2);
+  }
+
+  @Test
   @DisplayName("Sangria maior que o dinheiro do caixa é recusada")
   void rejectsWithdrawalAboveCash() {
     when(sessions.findById("s1", "t1")).thenReturn(Optional.of(openSession("u1", 40)));

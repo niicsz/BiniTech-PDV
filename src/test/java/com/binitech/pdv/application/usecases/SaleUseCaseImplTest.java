@@ -153,6 +153,26 @@ class SaleUseCaseImplTest {
     }
 
     @Test
+    @DisplayName("Só a venda com preço combinado mantém o preço do item; as outras usam o cadastro")
+    void createSale_keepsAgreedPriceOnlyWhenMarked() {
+      Product product = createProduct("p1", "tenant1", true, 10);
+      when(productRepository.findById("p1")).thenReturn(Optional.of(product));
+      when(productRepository.decreaseStock(any(), any(), any(BigDecimal.class))).thenReturn(true);
+      when(saleRepository.save(any(Sale.class))).thenAnswer(inv -> inv.getArgument(0));
+      double agreed = product.getPrice() / 2;
+
+      Sale marked = createValidSale("p1", 1);
+      marked.getItems().get(0).setUnitPrice(agreed);
+      marked.setAgreedPrices(true);
+      Sale regular = createValidSale("p1", 1);
+      regular.getItems().get(0).setUnitPrice(agreed);
+
+      assertEquals(agreed, saleUseCase.createSale(marked, "user1", "tenant1").getTotalAmount());
+      assertEquals(
+          product.getPrice(), saleUseCase.createSale(regular, "user1", "tenant1").getTotalAmount());
+    }
+
+    @Test
     @DisplayName("Itens repetidos do mesmo produto viram uma baixa só")
     void createSale_mergesRepeatedProduct() {
       Product product = createProduct("p1", "tenant1", true, 10);

@@ -47,6 +47,7 @@ public interface WebMapper {
   @Mapping(target = "itemsTotal", ignore = true)
   @Mapping(target = "cashSessionId", ignore = true)
   @Mapping(target = "paymentConfirmed", ignore = true)
+  @Mapping(target = "agreedPrices", ignore = true)
   Sale toDomain(CreateSaleDTO dto);
 
   @Mapping(target = "productDescription", ignore = true)

@@ -33,6 +33,7 @@ public class Sale {
   private String customerCpf;
   private boolean fiscalPending;
   private boolean skipStockValidation;
+  private boolean agreedPrices;
   private boolean paid;
   private List<SaleReturn> returns;
   private double returnedAmount;
@@ -415,6 +416,14 @@ public class Sale {
 
   public void setSkipStockValidation(boolean skipStockValidation) {
     this.skipStockValidation = skipStockValidation;
+  }
+
+  public boolean isAgreedPrices() {
+    return agreedPrices;
+  }
+
+  public void setAgreedPrices(boolean agreedPrices) {
+    this.agreedPrices = agreedPrices;
   }
 
   public boolean isPaid() {

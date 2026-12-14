@@ -12,6 +12,7 @@ import com.binitech.pdv.domain.DeliveryAddress;
 import com.binitech.pdv.domain.DeliveryCoupon;
 import com.binitech.pdv.domain.DeliveryOrder;
 import com.binitech.pdv.domain.DeliveryOrderItem;
+import com.binitech.pdv.domain.DeliverySchedule;
 import com.binitech.pdv.domain.DeliveryStore;
 import com.binitech.pdv.domain.DeliveryWhatsappMessage;
 import com.binitech.pdv.domain.Money;
@@ -36,7 +37,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -46,6 +47,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,7 +58,6 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
   private static final Set<Role> MANAGERS =
       EnumSet.of(Role.SUPER_ADMIN, Role.ADMIN, Role.TENANT_ADMIN);
   private static final int ORDER_LIST_LIMIT = 200;
-  private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Sao_Paulo");
   private static final int MAX_QUANTITY = 99;
   private static final int MAX_LINES = 50;
   private static final String UNAVAILABLE = "Delivery indisponível.";
@@ -147,6 +149,10 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
     store.setPickupAddress(trimToNull(changes.getPickupAddress()));
     store.setAcceptedPayments(EnumSet.copyOf(changes.getAcceptedPayments()));
     store.setPixKey(trimToNull(changes.getPixKey()));
+    if (changes.hasSchedule()) {
+      changes.getSchedule().validate();
+      store.setSchedule(changes.getSchedule());
+    }
     store.setUpdatedAt(clock.instant());
     if (log.isInfoEnabled()) {
       log.info(
@@ -161,7 +167,15 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
   @Override
   public List<DeliveryOrder> listOrders(String tenantId, DeliveryOrderStatus status) {
     ensureFeature();
-    return orders.findRecent(tenantId, status, ORDER_LIST_LIMIT);
+    List<DeliveryOrder> recent = orders.findRecent(tenantId, status, ORDER_LIST_LIMIT);
+    if (status != null) {
+      return recent;
+    }
+    Set<String> listed = recent.stream().map(DeliveryOrder::getId).collect(Collectors.toSet());
+    Stream<DeliveryOrder> olderScheduled =
+        orders.findOpenScheduled(tenantId, ORDER_LIST_LIMIT).stream()
+            .filter(order -> !listed.contains(order.getId()));
+    return Stream.concat(recent.stream(), olderScheduled).toList();
   }
 
   @Override
@@ -227,9 +241,8 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
     ensureFeature();
     Tenant tenant = publicTenant(slug);
     DeliveryStore store = enabledStore(tenant);
-    if (!store.isOpen()) {
-      throw new BusinessException("A loja está fechada agora. Tente mais tarde.");
-    }
+    Instant now = clock.instant();
+    Instant scheduledFor = scheduledFor(request.scheduledFor(), store, now);
     DeliveryOrder order = new DeliveryOrder();
     order.setTenantId(tenant.getId());
     order.setCustomerName(requireText(request.customerName(), "Informe seu nome."));
@@ -238,7 +251,8 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
     order.setAddress(addressFor(order.getFulfillment(), request.address()));
     order.setPaymentMethod(payment(request.paymentMethod(), store));
     order.setNotes(trimToNull(request.notes()));
-    order.setItems(items(request.items(), tenant.getId()));
+    order.setScheduledFor(scheduledFor);
+    order.setItems(items(request.items(), store, order.isScheduled()));
     order.recalculate(store.getDeliveryFee());
     if (Money.compare(order.getSubtotal(), store.getMinimumOrder()) < 0) {
       throw new BusinessException(
@@ -252,7 +266,6 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
       order.recalculate(store.getDeliveryFee());
     }
     order.setChangeFor(changeFor(order, request.changeFor()));
-    Instant now = clock.instant();
     order.setId(UUID.randomUUID().toString());
     order.setNumber(stores.nextOrderNumber(tenant.getId()));
     boolean payNow =
@@ -358,9 +371,12 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
       SaleItem saleItem = new SaleItem();
       saleItem.setProductId(item.productId());
       saleItem.setQuantity(Quantity.of(item.quantity()));
+      saleItem.setUnitPrice(item.unitPrice());
       saleItems.add(saleItem);
     }
     sale.setItems(saleItems);
+    sale.setAgreedPrices(true);
+    sale.setSkipStockValidation(order.isScheduled());
     sale.setDiscount(order.getDiscount());
     Payment payment = new Payment();
     payment.setMethod(method);
@@ -421,9 +437,11 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
   public CouponQuote quoteCoupon(String slug, String code, List<OrderLine> lines) {
     ensureFeature();
     Tenant tenant = publicTenant(slug);
-    enabledStore(tenant);
+    DeliveryStore store = enabledStore(tenant);
     double subtotal =
-        Money.sum(items(lines, tenant.getId()).stream().map(DeliveryOrderItem::subtotal));
+        Money.sum(
+            items(lines, store, store.getSchedule().enabled()).stream()
+                .map(DeliveryOrderItem::subtotal));
     DeliveryCoupon coupon = couponFor(tenant.getId(), code, subtotal);
     if (coupon == null) {
       throw new BusinessException("Informe o código do cupom.");
@@ -446,7 +464,7 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
         couponRepository()
             .findByCode(tenantId, code)
             .orElseThrow(() -> new BusinessException("Cupom não encontrado."));
-    coupon.ensureUsable(LocalDate.now(clock.withZone(BUSINESS_ZONE)), subtotal);
+    coupon.ensureUsable(LocalDate.now(clock.withZone(DeliverySchedule.ZONE)), subtotal);
     return coupon;
   }
 
@@ -457,7 +475,38 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
     return coupons;
   }
 
-  private List<DeliveryOrderItem> items(List<OrderLine> lines, String tenantId) {
+  private static Instant scheduledFor(Instant requested, DeliveryStore store, Instant now) {
+    if (requested == null) {
+      if (!store.isOpen()) {
+        throw new BusinessException(
+            store.getSchedule().enabled()
+                ? "A loja está fechada agora. Escolha um dia e um horário para a encomenda."
+                : "A loja está fechada agora. Tente mais tarde.");
+      }
+      return null;
+    }
+    Instant when = requested.truncatedTo(ChronoUnit.MINUTES);
+    store.getSchedule().ensureAccepts(when, now);
+    return when;
+  }
+
+  private static void ensureStock(
+      Product product, int quantity, DeliveryStore store, boolean scheduled) {
+    boolean preorder = product.acceptsPreorder() && store.getSchedule().enabled();
+    if ((scheduled && preorder)
+        || product.getStockQuantity().compareTo(Quantity.of(quantity)) >= 0) {
+      return;
+    }
+    throw new BusinessException(
+        "Temos só "
+            + Quantity.format(product.getStockQuantity().max(BigDecimal.ZERO))
+            + " de "
+            + product.getDescription()
+            + (preorder ? " agora. Para encomendar, escolha o dia e o horário." : "."));
+  }
+
+  private List<DeliveryOrderItem> items(
+      List<OrderLine> lines, DeliveryStore store, boolean scheduled) {
     if (lines == null || lines.isEmpty()) {
       throw new BusinessException("Adicione ao menos um produto ao pedido.");
     }
@@ -477,19 +526,12 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
       Product product =
           products
               .findById(productId)
-              .filter(p -> tenantId.equals(p.getTenantId()))
+              .filter(p -> store.getTenantId().equals(p.getTenantId()))
               .filter(Product::isActive)
               .filter(Product::isDeliveryVisible)
               .orElseThrow(
                   () -> new BusinessException("Um dos produtos não está mais disponível."));
-      if (product.getStockQuantity().compareTo(Quantity.of(total.getValue())) < 0) {
-        throw new BusinessException(
-            "Temos só "
-                + Quantity.format(product.getStockQuantity().max(BigDecimal.ZERO))
-                + " de "
-                + product.getDescription()
-                + ".");
-      }
+      ensureStock(product, total.getValue(), store, scheduled);
       catalog.put(productId, product);
     }
     return lines.stream()

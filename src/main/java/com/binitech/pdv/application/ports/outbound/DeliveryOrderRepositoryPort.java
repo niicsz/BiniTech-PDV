@@ -14,6 +14,8 @@ public interface DeliveryOrderRepositoryPort {
 
   List<DeliveryOrder> findRecent(String tenantId, DeliveryOrderStatus status, int limit);
 
+  List<DeliveryOrder> findOpenScheduled(String tenantId, int limit);
+
   boolean changeStatus(
       String id, String tenantId, DeliveryOrderStatus expected, DeliveryOrderStatus target);
 

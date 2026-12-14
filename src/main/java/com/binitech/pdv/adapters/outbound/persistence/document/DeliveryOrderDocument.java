@@ -33,6 +33,7 @@ public class DeliveryOrderDocument {
   private String saleId;
   private String pixChargeId;
   private Instant paidAt;
+  private Instant scheduledFor;
   private Instant createdAt;
   private Instant updatedAt;
 

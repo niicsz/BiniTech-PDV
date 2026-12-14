@@ -270,7 +270,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       item.setQuantity(
           Quantity.require(item.getQuantity(), product.getUnit(), product.getDescription()));
       validateStock(sale, item, product);
-      enrichItem(item, product);
+      enrichItem(item, product, sale.isAgreedPrices());
     }
   }
 
@@ -315,9 +315,11 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     }
   }
 
-  private void enrichItem(SaleItem item, Product product) {
+  private void enrichItem(SaleItem item, Product product, boolean agreedPrice) {
     item.setProductDescription(product.getDescription());
-    item.setUnitPrice(product.getPrice());
+    if (!agreedPrice) {
+      item.setUnitPrice(product.getPrice());
+    }
     item.setCostPrice(product.getCostPrice());
     item.recalculateSubtotal();
   }
