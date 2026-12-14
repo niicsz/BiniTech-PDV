@@ -89,6 +89,33 @@ jobs:
     if: vars.VPS_PRODUCAO == 'true'
     runs-on: ubuntu-latest
     environment: producao
+    outputs:
+      sem_conexao: ${{ steps.vps.outputs.sem_conexao }}
+    steps:
+      - name: Deploy na VPS
+        id: vps
+        env:
+          SSH_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          TAG: ${{ needs.publicar.outputs.tag }}
+        run: |
+          if ! timeout 30 bash -c 'exec 3<>"/dev/tcp/$VPS_HOST/22"' 2>/dev/null; then
+            echo "::warning::Esta máquina do GitHub não alcançou a VPS. O deploy será refeito em outra máquina."
+            echo "sem_conexao=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=30 "niic@$VPS_HOST" "$SERVICO $TAG"
+
+  deploy-nova-tentativa:
+    needs: [publicar, deploy]
+    if: needs.deploy.outputs.sem_conexao == 'true'
+    runs-on: ubuntu-latest
+    environment: producao
     steps:
       - name: Deploy na VPS
         env:
@@ -101,4 +128,4 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
           chmod 600 ~/.ssh/deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes "niic@$VPS_HOST" "$SERVICO $TAG"
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=30 "niic@$VPS_HOST" "$SERVICO $TAG"
