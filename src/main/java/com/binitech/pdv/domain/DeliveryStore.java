@@ -22,6 +22,7 @@ public class DeliveryStore {
   private String pixKey;
   private String logoKey;
   private String coverKey;
+  private DeliverySchedule schedule;
   private Instant updatedAt;
 
   public static DeliveryStore defaults(String tenantId) {
@@ -160,6 +161,18 @@ public class DeliveryStore {
 
   public void setCoverKey(String coverKey) {
     this.coverKey = coverKey;
+  }
+
+  public DeliverySchedule getSchedule() {
+    return schedule == null ? DeliverySchedule.disabled() : schedule;
+  }
+
+  public boolean hasSchedule() {
+    return schedule != null;
+  }
+
+  public void setSchedule(DeliverySchedule schedule) {
+    this.schedule = schedule;
   }
 
   public Instant getUpdatedAt() {

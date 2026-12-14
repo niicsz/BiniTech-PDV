@@ -139,6 +139,7 @@ class DeliveryUseCaseImplTest {
         changeFor,
         null,
         List.of(lines),
+        null,
         null);
   }
 

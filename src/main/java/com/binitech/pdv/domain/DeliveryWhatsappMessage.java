@@ -24,7 +24,13 @@ public final class DeliveryWhatsappMessage {
   public static String text(
       DeliveryOrder order, DeliveryStore store, String storeName, String trackUrl) {
     StringBuilder text = new StringBuilder();
-    text.append("*Novo pedido #").append(order.getNumber()).append("* - ").append(storeName);
+    text.append(order.isScheduled() ? "*Nova encomenda #" : "*Novo pedido #")
+        .append(order.getNumber())
+        .append("* - ")
+        .append(storeName);
+    if (order.isScheduled()) {
+      text.append("\n*Para ").append(DeliverySchedule.format(order.getScheduledFor())).append('*');
+    }
     text.append("\n\n*Itens*");
     for (DeliveryOrderItem item : order.getItems()) {
       text.append('\n')

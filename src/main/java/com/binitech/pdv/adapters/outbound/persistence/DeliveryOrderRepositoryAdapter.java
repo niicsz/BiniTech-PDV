@@ -24,6 +24,12 @@ public class DeliveryOrderRepositoryAdapter implements DeliveryOrderRepositoryPo
   private static final String TENANT_ID = "tenantId";
   private static final String STATUS = "status";
   private static final String UPDATED_AT = "updatedAt";
+  private static final String SCHEDULED_FOR = "scheduledFor";
+  private static final List<String> OPEN =
+      List.of(
+          DeliveryOrderStatus.RECEIVED.name(),
+          DeliveryOrderStatus.ACCEPTED.name(),
+          DeliveryOrderStatus.DISPATCHED.name());
 
   private final MongoTemplate mongo;
 
@@ -53,6 +59,17 @@ public class DeliveryOrderRepositoryAdapter implements DeliveryOrderRepositoryPo
     }
     Query query =
         Query.query(criteria).with(Sort.by(Sort.Direction.DESC, "createdAt")).limit(limit);
+    return mongo.find(query, DeliveryOrderDocument.class).stream()
+        .map(DeliveryOrderRepositoryAdapter::toDomain)
+        .toList();
+  }
+
+  @Override
+  public List<DeliveryOrder> findOpenScheduled(String tenantId, int limit) {
+    Criteria criteria =
+        Criteria.where(TENANT_ID).is(tenantId).and(STATUS).in(OPEN).and(SCHEDULED_FOR).ne(null);
+    Query query =
+        Query.query(criteria).with(Sort.by(Sort.Direction.ASC, SCHEDULED_FOR)).limit(limit);
     return mongo.find(query, DeliveryOrderDocument.class).stream()
         .map(DeliveryOrderRepositoryAdapter::toDomain)
         .toList();
@@ -141,6 +158,7 @@ public class DeliveryOrderRepositoryAdapter implements DeliveryOrderRepositoryPo
     document.setSaleId(order.getSaleId());
     document.setPixChargeId(order.getPixChargeId());
     document.setPaidAt(order.getPaidAt());
+    document.setScheduledFor(order.getScheduledFor());
     document.setCreatedAt(order.getCreatedAt());
     document.setUpdatedAt(order.getUpdatedAt());
     return document;
@@ -189,6 +207,7 @@ public class DeliveryOrderRepositoryAdapter implements DeliveryOrderRepositoryPo
     order.setSaleId(document.getSaleId());
     order.setPixChargeId(document.getPixChargeId());
     order.setPaidAt(document.getPaidAt());
+    order.setScheduledFor(document.getScheduledFor());
     order.setCreatedAt(document.getCreatedAt());
     order.setUpdatedAt(document.getUpdatedAt());
     return order;

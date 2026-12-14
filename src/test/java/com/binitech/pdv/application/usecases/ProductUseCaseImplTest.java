@@ -95,6 +95,27 @@ class ProductUseCaseImplTest {
   class UpdateProductTests {
 
     @Test
+    @DisplayName("Atualização sem a marca de encomenda mantém a que já estava salva")
+    void updateProduct_withoutPreorder_shouldKeepCurrent() {
+      Product existing = createProduct("p1", "111", "user1", "tenant1");
+      existing.setPreorder(true);
+      Product changes = createProduct(null, "111", null, null);
+      when(productRepository.findById("p1")).thenReturn(Optional.of(existing));
+      when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+      assertTrue(
+          productUseCase
+              .updateProduct("p1", changes, "user1", "tenant1", Role.OPERATOR, null)
+              .acceptsPreorder());
+
+      changes.setPreorder(false);
+      assertFalse(
+          productUseCase
+              .updateProduct("p1", changes, "user1", "tenant1", Role.OPERATOR, null)
+              .acceptsPreorder());
+    }
+
+    @Test
     @DisplayName("Owner deve atualizar produto com sucesso")
     void updateProduct_byOwner_shouldSucceed() {
       Product existing = createProduct("p1", "111", "user1", "tenant1");

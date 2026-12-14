@@ -125,7 +125,8 @@ class DeliveryCouponFlowTest {
         null,
         null,
         List.of(new OrderLine("coca", 2, null)),
-        couponCode);
+        couponCode,
+        null);
   }
 
   @Test

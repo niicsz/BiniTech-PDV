@@ -2,8 +2,11 @@ package com.binitech.pdv.adapters.outbound.persistence;
 
 import com.binitech.pdv.adapters.outbound.persistence.document.DeliveryStoreDocument;
 import com.binitech.pdv.application.ports.outbound.DeliveryStoreRepositoryPort;
+import com.binitech.pdv.domain.DeliverySchedule;
 import com.binitech.pdv.domain.DeliveryStore;
 import com.binitech.pdv.utils.enums.DeliveryPaymentMethod;
+import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -49,6 +52,7 @@ public class DeliveryStoreRepositoryAdapter implements DeliveryStoreRepositoryPo
             .set("pixKey", store.getPixKey())
             .set("logoKey", store.getLogoKey())
             .set("coverKey", store.getCoverKey())
+            .set("schedule", scheduleDocument(store))
             .set("updatedAt", store.getUpdatedAt());
     DeliveryStoreDocument saved =
         mongo.findAndModify(
@@ -91,8 +95,38 @@ public class DeliveryStoreRepositoryAdapter implements DeliveryStoreRepositoryPo
     store.setPixKey(document.getPixKey());
     store.setLogoKey(document.getLogoKey());
     store.setCoverKey(document.getCoverKey());
+    store.setSchedule(schedule(document.getSchedule()));
     store.setUpdatedAt(document.getUpdatedAt());
     return store;
+  }
+
+  private static DeliveryStoreDocument.Schedule scheduleDocument(DeliveryStore store) {
+    if (!store.hasSchedule()) {
+      return null;
+    }
+    DeliverySchedule schedule = store.getSchedule();
+    return new DeliveryStoreDocument.Schedule(
+        schedule.enabled(),
+        schedule.minHours(),
+        schedule.maxDays(),
+        schedule.opensAt().toString(),
+        schedule.closesAt().toString(),
+        schedule.days().stream().sorted().map(Enum::name).toList());
+  }
+
+  private static DeliverySchedule schedule(DeliveryStoreDocument.Schedule document) {
+    if (document == null) {
+      return null;
+    }
+    EnumSet<DayOfWeek> days = EnumSet.noneOf(DayOfWeek.class);
+    document.getDays().forEach(day -> days.add(DayOfWeek.valueOf(day)));
+    return new DeliverySchedule(
+        document.isEnabled(),
+        document.getMinHours(),
+        document.getMaxDays(),
+        LocalTime.parse(document.getOpensAt()),
+        LocalTime.parse(document.getClosesAt()),
+        days);
   }
 
   private static EnumSet<DeliveryPaymentMethod> payments(List<String> names) {

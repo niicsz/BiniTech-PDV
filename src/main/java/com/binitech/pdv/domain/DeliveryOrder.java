@@ -5,6 +5,7 @@ import com.binitech.pdv.utils.enums.DeliveryFulfillment;
 import com.binitech.pdv.utils.enums.DeliveryOrderStatus;
 import com.binitech.pdv.utils.enums.DeliveryPaymentMethod;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +47,7 @@ public class DeliveryOrder {
   private String saleId;
   private String pixChargeId;
   private Instant paidAt;
+  private Instant scheduledFor;
   private Instant createdAt;
   private Instant updatedAt;
 
@@ -239,6 +241,23 @@ public class DeliveryOrder {
 
   public void setPaidAt(Instant paidAt) {
     this.paidAt = paidAt;
+  }
+
+  public Instant getScheduledFor() {
+    return scheduledFor;
+  }
+
+  public void setScheduledFor(Instant scheduledFor) {
+    this.scheduledFor = scheduledFor;
+  }
+
+  public boolean isScheduled() {
+    return scheduledFor != null;
+  }
+
+  public boolean isScheduledAfter(LocalDate day) {
+    return scheduledFor != null
+        && LocalDate.ofInstant(scheduledFor, DeliverySchedule.ZONE).isAfter(day);
   }
 
   public boolean isPaid() {
