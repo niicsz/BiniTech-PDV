@@ -15,6 +15,10 @@ public class SaleItem {
   private double subtotal;
   private double discount;
   private double surcharge;
+  private double regularPrice;
+  private double promotionDiscount;
+  private String promotionId;
+  private String promotionName;
 
   public SaleItem() {}
 
@@ -45,8 +49,69 @@ public class SaleItem {
     this.subtotal = Money.multiply(this.unitPrice, this.quantity);
   }
 
+  public double priceAfterPromotion() {
+    return Money.of(subtotal).subtract(Money.of(promotionDiscount)).doubleValue();
+  }
+
+  public double totalDiscount() {
+    return Money.of(discount).add(Money.of(promotionDiscount)).doubleValue();
+  }
+
   public double netSubtotal() {
-    return Money.of(subtotal).subtract(Money.of(discount)).add(Money.of(surcharge)).doubleValue();
+    return Money.of(priceAfterPromotion())
+        .subtract(Money.of(discount))
+        .add(Money.of(surcharge))
+        .doubleValue();
+  }
+
+  public void applyPromotion(
+      double regularPrice,
+      double unitPrice,
+      double promotionDiscount,
+      String promotionId,
+      String promotionName) {
+    this.regularPrice = Money.round(regularPrice);
+    this.unitPrice = Money.round(unitPrice);
+    this.promotionDiscount = Money.round(promotionDiscount);
+    this.promotionId = promotionId;
+    this.promotionName = promotionName;
+    recalculateSubtotal();
+  }
+
+  public void clearPromotion(double regularPrice) {
+    applyPromotion(regularPrice, unitPrice, 0, null, null);
+  }
+
+  public double getRegularPrice() {
+    return regularPrice;
+  }
+
+  public void setRegularPrice(double regularPrice) {
+    this.regularPrice = regularPrice;
+  }
+
+  public double getPromotionDiscount() {
+    return promotionDiscount;
+  }
+
+  public void setPromotionDiscount(double promotionDiscount) {
+    this.promotionDiscount = promotionDiscount;
+  }
+
+  public String getPromotionId() {
+    return promotionId;
+  }
+
+  public void setPromotionId(String promotionId) {
+    this.promotionId = promotionId;
+  }
+
+  public String getPromotionName() {
+    return promotionName;
+  }
+
+  public void setPromotionName(String promotionName) {
+    this.promotionName = promotionName;
   }
 
   public String getProductId() {

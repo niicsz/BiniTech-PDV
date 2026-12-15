@@ -13,6 +13,7 @@ import com.binitech.pdv.application.ports.inbound.PixUseCasePort;
 import com.binitech.pdv.application.ports.inbound.PreSaleUseCasePort;
 import com.binitech.pdv.application.ports.inbound.ProductImportIntegrationUseCasePort;
 import com.binitech.pdv.application.ports.inbound.ProductUseCasePort;
+import com.binitech.pdv.application.ports.inbound.PromotionUseCasePort;
 import com.binitech.pdv.application.ports.inbound.SaleUseCasePort;
 import com.binitech.pdv.application.ports.inbound.TenantUseCasePort;
 import com.binitech.pdv.application.ports.inbound.TrialNurtureUseCasePort;
@@ -33,6 +34,7 @@ import com.binitech.pdv.application.ports.outbound.PixSettingsRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.PreSaleRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.ProductImportReceiptRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.PromotionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SaleEventPublisherPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.ScaleSettingsRepositoryPort;
@@ -51,6 +53,7 @@ import com.binitech.pdv.application.usecases.PixUseCaseImpl;
 import com.binitech.pdv.application.usecases.PreSaleUseCaseImpl;
 import com.binitech.pdv.application.usecases.ProductImportIntegrationUseCase;
 import com.binitech.pdv.application.usecases.ProductUseCaseImpl;
+import com.binitech.pdv.application.usecases.PromotionUseCaseImpl;
 import com.binitech.pdv.application.usecases.SaleFiscalPublisher;
 import com.binitech.pdv.application.usecases.SaleUseCaseImpl;
 import com.binitech.pdv.application.usecases.TenantUseCaseImpl;
@@ -108,7 +111,8 @@ public class BeanConfig {
       @Value("${app.business-time-zone:America/Sao_Paulo}") String businessTimeZone,
       SaleFiscalPublisher saleFiscalPublisher,
       CashSessionRepositoryPort cashSessionRepositoryPort,
-      PreSaleRepositoryPort preSaleRepositoryPort) {
+      PreSaleRepositoryPort preSaleRepositoryPort,
+      PromotionRepositoryPort promotionRepositoryPort) {
     log.info("Configurando SaleUseCasePort");
     return new SaleUseCaseImpl(
         saleRepositoryPort,
@@ -116,7 +120,16 @@ public class BeanConfig {
         ZoneId.of(businessTimeZone),
         saleFiscalPublisher,
         cashSessionRepositoryPort,
-        preSaleRepositoryPort);
+        preSaleRepositoryPort,
+        promotionRepositoryPort);
+  }
+
+  @Bean
+  public PromotionUseCasePort promotionUseCasePort(
+      PromotionRepositoryPort promotionRepositoryPort,
+      ProductRepositoryPort productRepositoryPort) {
+    return new PromotionUseCaseImpl(
+        promotionRepositoryPort, productRepositoryPort, Clock.systemUTC());
   }
 
   @Bean
@@ -178,11 +191,16 @@ public class BeanConfig {
       SaleUseCasePort saleUseCasePort,
       PixUseCasePort pixUseCasePort,
       DeliveryCouponRepositoryPort deliveryCouponRepositoryPort,
+      PromotionRepositoryPort promotionRepositoryPort,
       @Value("${app.frontend-url:http://localhost:4200}") String frontendUrl) {
     log.info("Configurando DeliveryUseCasePort (delivery {})", deliveryEnabled ? "ativo" : OFF);
     return new DeliveryUseCaseImpl(
         new DeliveryUseCaseImpl.Options(
-            deliveryEnabled, frontendUrl, Clock.systemUTC(), deliveryCouponRepositoryPort),
+            deliveryEnabled,
+            frontendUrl,
+            Clock.systemUTC(),
+            deliveryCouponRepositoryPort,
+            promotionRepositoryPort),
         deliveryStoreRepositoryPort,
         deliveryOrderRepositoryPort,
         tenantRepositoryPort,

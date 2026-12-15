@@ -7,6 +7,7 @@ import com.binitech.pdv.utils.enums.RefundMethod;
 import com.binitech.pdv.utils.enums.SaleStatus;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -42,6 +43,8 @@ public class Sale {
   private int returnsVersion;
   private double itemsTotal;
   private double discount;
+  private double promotionDiscount;
+  private Instant pricedAt;
   private double surcharge;
   private String cashSessionId;
   private String preSaleId;
@@ -165,6 +168,10 @@ public class Sale {
             sold.getUnitPrice(),
             sold.getCostPrice());
     returned.setUnit(sold.getUnit());
+    returned.setRegularPrice(sold.getRegularPrice());
+    returned.setPromotionId(sold.getPromotionId());
+    returned.setPromotionName(sold.getPromotionName());
+    returned.setPromotionDiscount(returnShare(productId, quantity, SaleItem::getPromotionDiscount));
     returned.setDiscount(returnShare(productId, quantity, SaleItem::getDiscount));
     returned.setSurcharge(returnShare(productId, quantity, SaleItem::getSurcharge));
     return returned;
@@ -234,9 +241,13 @@ public class Sale {
 
   public void recalculateTotal() {
     this.itemsTotal = Money.sum(items.stream().map(SaleItem::getSubtotal));
+    this.promotionDiscount = Money.sum(items.stream().map(SaleItem::getPromotionDiscount));
     allocateAdjustments();
     this.totalAmount =
-        Money.of(itemsTotal).subtract(Money.of(discount)).add(Money.of(surcharge)).doubleValue();
+        Money.of(productsAfterPromotions())
+            .subtract(Money.of(discount))
+            .add(Money.of(surcharge))
+            .doubleValue();
     this.totalCost = Money.sum(items.stream().map(SaleItem::cost));
   }
 
@@ -249,8 +260,12 @@ public class Sale {
     }
   }
 
+  public double productsAfterPromotions() {
+    return Money.of(itemsTotal).subtract(Money.of(promotionDiscount)).doubleValue();
+  }
+
   private List<BigDecimal> allocate(BigDecimal amount) {
-    BigDecimal base = Money.of(itemsTotal);
+    BigDecimal base = Money.of(productsAfterPromotions());
     List<BigDecimal> parts = new ArrayList<>();
     if (amount.signum() == 0 || base.signum() == 0) {
       items.forEach(i -> parts.add(BigDecimal.ZERO));
@@ -259,11 +274,11 @@ public class Sale {
     BigDecimal allocated = BigDecimal.ZERO;
     int largest = 0;
     for (int i = 0; i < items.size(); i++) {
-      BigDecimal subtotal = Money.of(items.get(i).getSubtotal());
+      BigDecimal subtotal = Money.of(items.get(i).priceAfterPromotion());
       BigDecimal part = amount.multiply(subtotal).divide(base, 2, RoundingMode.DOWN);
       parts.add(part);
       allocated = allocated.add(part);
-      if (subtotal.compareTo(Money.of(items.get(largest).getSubtotal())) > 0) {
+      if (subtotal.compareTo(Money.of(items.get(largest).priceAfterPromotion())) > 0) {
         largest = i;
       }
     }
@@ -291,7 +306,7 @@ public class Sale {
     if (discount < 0 || surcharge < 0) {
       throw new BusinessException("Desconto e acréscimo não podem ser negativos.");
     }
-    if (Money.compare(discount, itemsTotal) >= 0) {
+    if (Money.compare(discount, productsAfterPromotions()) >= 0) {
       throw new BusinessException("O desconto precisa ser menor que o total dos produtos.");
     }
     if (Money.compare(this.totalPaid, this.totalAmount) < 0) {
@@ -522,6 +537,22 @@ public class Sale {
 
   public void setClientSaleId(String clientSaleId) {
     this.clientSaleId = clientSaleId;
+  }
+
+  public double getPromotionDiscount() {
+    return promotionDiscount;
+  }
+
+  public void setPromotionDiscount(double promotionDiscount) {
+    this.promotionDiscount = promotionDiscount;
+  }
+
+  public Instant getPricedAt() {
+    return pricedAt;
+  }
+
+  public void setPricedAt(Instant pricedAt) {
+    this.pricedAt = pricedAt;
   }
 
   public boolean isOffline() {

@@ -49,6 +49,8 @@ public interface WebMapper {
   @Mapping(target = "cashSessionId", ignore = true)
   @Mapping(target = "paymentConfirmed", ignore = true)
   @Mapping(target = "agreedPrices", ignore = true)
+  @Mapping(target = "promotionDiscount", ignore = true)
+  @Mapping(target = "pricedAt", ignore = true)
   Sale toDomain(CreateSaleDTO dto);
 
   @Mapping(target = "productDescription", ignore = true)
@@ -56,6 +58,8 @@ public interface WebMapper {
   @Mapping(target = "costPrice", ignore = true)
   @Mapping(target = "discount", ignore = true)
   @Mapping(target = "surcharge", ignore = true)
+  @Mapping(target = "regularPrice", ignore = true)
+  @Mapping(target = "promotionName", ignore = true)
   SaleItem toDomain(CreateSaleItemDTO dto);
 
   SaleDTO toDto(Sale sale);

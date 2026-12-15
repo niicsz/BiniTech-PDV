@@ -325,6 +325,9 @@ public class PixUseCaseImpl implements PixUseCasePort {
     Sale sale = copyRequest(charge.getSaleRequest());
     sale.setSkipStockValidation(true);
     sale.setPaymentConfirmed(true);
+    if (charge.getCreatedAt() != null) {
+      sale.setPricedAt(charge.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant());
+    }
     try {
       Sale created = saleUseCase.createSale(sale, charge.getUserId(), charge.getTenantId());
       charge.setSaleId(created.getId());

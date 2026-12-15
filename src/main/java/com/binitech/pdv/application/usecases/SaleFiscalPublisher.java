@@ -151,7 +151,7 @@ public class SaleFiscalPublisher {
         Quantity.orZero(item.getQuantity()),
         money(item.getUnitPrice()),
         money(item.getSubtotal()),
-        money(item.getDiscount()),
+        money(item.totalDiscount()),
         money(item.getSurcharge()),
         product == null ? null : product.getClassTrib(),
         product == null ? null : product.getSimplesActivity());
