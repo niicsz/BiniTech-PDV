@@ -169,8 +169,9 @@ class SaleOfflineTest {
   @DisplayName("Venda sem internet com mais de 30 dias é recusada")
   void tooOldOfflineSaleIsRejected() {
     when(saleRepository.findByClientSaleId("t1", CLIENT_SALE_ID)).thenReturn(Optional.empty());
+    Sale tooOld = offlineSale(now().minusDays(31), 10.0);
 
-    assertThatThrownBy(() -> useCase.createSale(offlineSale(now().minusDays(31), 10.0), "u1", "t1"))
+    assertThatThrownBy(() -> useCase.createSale(tooOld, "u1", "t1"))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("30 dias");
     verify(saleRepository, never()).save(any());

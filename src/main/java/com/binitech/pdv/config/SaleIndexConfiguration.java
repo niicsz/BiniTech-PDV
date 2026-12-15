@@ -20,6 +20,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 public class SaleIndexConfiguration {
 
   private static final Logger log = LoggerFactory.getLogger(SaleIndexConfiguration.class);
+  private static final String TENANT_ID = "tenantId";
 
   @Bean
   ApplicationRunner ensureSalePeriodIndex(MongoTemplate mongo) {
@@ -30,7 +31,7 @@ public class SaleIndexConfiguration {
       }
       indexes.createIndex(
           new Index()
-              .on("tenantId", Sort.Direction.ASC)
+              .on(TENANT_ID, Sort.Direction.ASC)
               .on("timestamp", Sort.Direction.DESC)
               .named("idx_tenantId_timestamp"));
       log.info("Índice idx_tenantId_timestamp criado na coleção sales");
@@ -44,7 +45,7 @@ public class SaleIndexConfiguration {
             .indexOps(SaleDocument.class)
             .createIndex(
                 new Index()
-                    .on("tenantId", Sort.Direction.ASC)
+                    .on(TENANT_ID, Sort.Direction.ASC)
                     .on("clientSaleId", Sort.Direction.ASC)
                     .unique()
                     .partial(PartialIndexFilter.of(Criteria.where("clientSaleId").exists(true)))
@@ -53,6 +54,6 @@ public class SaleIndexConfiguration {
 
   static boolean coversTenantPeriod(IndexInfo index) {
     List<String> keys = index.getIndexFields().stream().map(IndexField::getKey).toList();
-    return keys.size() >= 2 && "tenantId".equals(keys.get(0)) && "timestamp".equals(keys.get(1));
+    return keys.size() >= 2 && TENANT_ID.equals(keys.get(0)) && "timestamp".equals(keys.get(1));
   }
 }
