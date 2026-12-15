@@ -113,6 +113,11 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
   }
 
   @Override
+  public Optional<Sale> findByClientSaleId(String tenantId, String clientSaleId) {
+    return repository.findByTenantIdAndClientSaleId(tenantId, clientSaleId).map(mapper::toDomain);
+  }
+
+  @Override
   public List<Sale> findByTimestampBetween(LocalDateTime start, LocalDateTime end) {
     return repository.findByTimestampBetween(start, end).stream().map(mapper::toDomain).toList();
   }
