@@ -55,4 +55,6 @@ public class SaleDocument {
   private double surcharge;
   private String cashSessionId;
   private String preSaleId;
+  private String clientSaleId;
+  private boolean offline;
 }

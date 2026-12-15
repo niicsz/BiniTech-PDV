@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +47,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
   private static final int DEFAULT_PAGE_SIZE = 100;
   private static final int MAX_PAGE_SIZE = 200;
   private static final int MAX_SUMMARY_DAYS = 31;
+  private static final int OFFLINE_MAX_AGE_DAYS = 30;
 
   private final SaleRepositoryPort saleRepository;
   private final ProductRepositoryPort productRepository;
@@ -102,6 +104,12 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
           LogSanitizer.maskId(tenantId));
     }
 
+    Optional<Sale> alreadySaved = findByClientSaleId(sale, tenantId);
+    if (alreadySaved.isPresent()) {
+      return alreadySaved.get();
+    }
+    prepareOffline(sale);
+
     Map<String, Product> productsById = loadProductsForSale(sale.getItems());
     validateAndEnrichItems(sale, productsById, tenantId);
 
@@ -110,9 +118,9 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
 
     sale.setUserId(userId);
     sale.setTenantId(tenantId);
-    sale.setTimestamp(LocalDateTime.now(ZoneId.systemDefault()));
+    sale.setTimestamp(saleTimestamp(sale));
     sale.setCustomerCpf(documentOrNull(sale.getCustomerCpf()));
-    sale.setFiscalPending(fiscalPublisher != null);
+    sale.setFiscalPending(fiscalPublisher != null && !sale.isOffline());
     sale.setCashSessionId(openCashSessionId(tenantId, userId));
 
     String preSaleId = claimPreSale(sale, tenantId);
@@ -129,7 +137,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     } catch (RuntimeException e) {
       releaseStock(reserved, tenantId);
       releasePreSale(preSaleId, tenantId);
-      throw e;
+      return findByClientSaleId(sale, tenantId).orElseThrow(() -> e);
     }
     if (preSaleId != null) {
       preSales.attachSale(preSaleId, tenantId, saved.getId());
@@ -154,6 +162,45 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       openPreSale(sale.getPreSaleId(), tenantId);
     }
     return sale;
+  }
+
+  private Optional<Sale> findByClientSaleId(Sale sale, String tenantId) {
+    String clientSaleId = sale.getClientSaleId();
+    if (clientSaleId == null || clientSaleId.isBlank()) {
+      sale.setClientSaleId(null);
+      return Optional.empty();
+    }
+    return saleRepository.findByClientSaleId(tenantId, clientSaleId);
+  }
+
+  private void prepareOffline(Sale sale) {
+    if (!sale.isOffline()) {
+      return;
+    }
+    if (sale.getClientSaleId() == null) {
+      throw new BusinessException("A venda feita sem internet precisa do código gerado no caixa.");
+    }
+    if (hasPreSale(sale)) {
+      throw new BusinessException("Comanda não pode ser fechada numa venda feita sem internet.");
+    }
+    LocalDateTime oldest =
+        LocalDateTime.now(ZoneId.systemDefault()).minusDays(OFFLINE_MAX_AGE_DAYS);
+    if (sale.getTimestamp() == null || sale.getTimestamp().isBefore(oldest)) {
+      throw new BusinessException(
+          "A venda feita sem internet tem mais de "
+              + OFFLINE_MAX_AGE_DAYS
+              + " dias e não pode mais ser enviada.");
+    }
+    sale.setSkipStockValidation(true);
+    sale.setAgreedPrices(true);
+  }
+
+  private static LocalDateTime saleTimestamp(Sale sale) {
+    LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+    if (!sale.isOffline() || sale.getTimestamp().isAfter(now)) {
+      return now;
+    }
+    return sale.getTimestamp();
   }
 
   private static boolean hasPreSale(Sale sale) {
@@ -207,7 +254,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
   }
 
   private void publishToFiscal(Sale saved, Map<String, Product> productsById) {
-    if (fiscalPublisher == null) {
+    if (fiscalPublisher == null || saved.isOffline()) {
       return;
     }
     try {
@@ -265,12 +312,14 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     for (SaleItem item : sale.getItems()) {
       Product product = productsById.get(item.getProductId());
       validateProductTenant(product, tenantId);
-      validateProductActive(product);
+      if (!sale.isOffline()) {
+        validateProductActive(product);
+      }
       item.setUnit(product.getUnit());
       item.setQuantity(
           Quantity.require(item.getQuantity(), product.getUnit(), product.getDescription()));
       validateStock(sale, item, product);
-      enrichItem(item, product, sale.isAgreedPrices());
+      enrichItem(item, product, keepsChargedPrice(sale, item));
     }
   }
 
@@ -313,6 +362,10 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
               Quantity.format(product.getStockQuantity()),
               Quantity.format(item.getQuantity())));
     }
+  }
+
+  private static boolean keepsChargedPrice(Sale sale, SaleItem item) {
+    return sale.isAgreedPrices() && (!sale.isOffline() || item.getUnitPrice() > 0);
   }
 
   private void enrichItem(SaleItem item, Product product, boolean agreedPrice) {

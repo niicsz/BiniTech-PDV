@@ -34,7 +34,8 @@ public interface WebMapper {
   @Mapping(target = "totalAmount", ignore = true)
   @Mapping(target = "totalPaid", ignore = true)
   @Mapping(target = "change", ignore = true)
-  @Mapping(target = "timestamp", ignore = true)
+  @Mapping(target = "timestamp", source = "offlineAt")
+  @Mapping(target = "offline", expression = "java(dto.getOfflineAt() != null)")
   @Mapping(target = "userId", ignore = true)
   @Mapping(target = "tenantId", ignore = true)
   @Mapping(target = "totalCost", ignore = true)
@@ -51,7 +52,6 @@ public interface WebMapper {
   Sale toDomain(CreateSaleDTO dto);
 
   @Mapping(target = "productDescription", ignore = true)
-  @Mapping(target = "unitPrice", ignore = true)
   @Mapping(target = "subtotal", ignore = true)
   @Mapping(target = "costPrice", ignore = true)
   @Mapping(target = "discount", ignore = true)
@@ -107,6 +107,6 @@ public interface WebMapper {
 
   default LocalDateTime map(OffsetDateTime offsetDateTime) {
     if (offsetDateTime == null) return null;
-    return offsetDateTime.toLocalDateTime();
+    return offsetDateTime.atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
   }
 }

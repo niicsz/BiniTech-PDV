@@ -1970,6 +1970,9 @@ components:
           type: string
         preSaleId:
           type: string
+        offline:
+          type: boolean
+          description: Venda feita sem internet e enviada depois, sem NFC-e
 
     SaleStatusEnum:
       type: string
@@ -2108,6 +2111,14 @@ components:
           type: string
           maxLength: 64
           description: Comanda paga por esta venda (opcional)
+        clientSaleId:
+          type: string
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+          description: Código gerado no caixa. Reenviar com o mesmo código devolve a venda já registrada.
+        offlineAt:
+          type: string
+          format: date-time
+          description: Quando a venda foi feita sem internet. A venda entra com o preço cobrado no caixa e sem NFC-e.
 
     CreateSaleItemDTO:
       type: object
@@ -2122,6 +2133,12 @@ components:
           type: number
           minimum: 0.001
           maximum: 100000
+        unitPrice:
+          type: number
+          format: double
+          minimum: 0.01
+          maximum: 1000000
+          description: Preço cobrado no caixa sem internet. Só vale junto com offlineAt.
 
     PaymentDTO:
       type: object

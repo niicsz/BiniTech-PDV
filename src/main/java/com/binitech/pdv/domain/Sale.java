@@ -46,6 +46,8 @@ public class Sale {
   private String cashSessionId;
   private String preSaleId;
   private boolean paymentConfirmed;
+  private String clientSaleId;
+  private boolean offline;
 
   public Sale() {
     this.items = new ArrayList<>();
@@ -512,6 +514,22 @@ public class Sale {
 
   public void setPaymentConfirmed(boolean paymentConfirmed) {
     this.paymentConfirmed = paymentConfirmed;
+  }
+
+  public String getClientSaleId() {
+    return clientSaleId;
+  }
+
+  public void setClientSaleId(String clientSaleId) {
+    this.clientSaleId = clientSaleId;
+  }
+
+  public boolean isOffline() {
+    return offline;
+  }
+
+  public void setOffline(boolean offline) {
+    this.offline = offline;
   }
 
   public int getReturnsVersion() {

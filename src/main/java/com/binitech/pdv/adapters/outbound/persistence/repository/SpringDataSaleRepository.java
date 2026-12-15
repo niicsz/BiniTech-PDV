@@ -4,6 +4,7 @@ import com.binitech.pdv.adapters.outbound.persistence.document.SaleDocument;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
@@ -27,6 +28,8 @@ public interface SpringDataSaleRepository extends MongoRepository<SaleDocument, 
   List<SaleDocument> findDebtorsByUserId(String userId);
 
   List<SaleDocument> findAllByTenantId(String tenantId, Pageable pageable);
+
+  Optional<SaleDocument> findByTenantIdAndClientSaleId(String tenantId, String clientSaleId);
 
   @Query("{ 'timestamp': { $gte: ?0, $lt: ?1 }, 'tenantId': ?2 }")
   List<SaleDocument> findByTimestampRangeAndTenantId(

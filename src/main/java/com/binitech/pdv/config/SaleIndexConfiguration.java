@@ -13,6 +13,8 @@ import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.index.IndexField;
 import org.springframework.data.mongodb.core.index.IndexInfo;
 import org.springframework.data.mongodb.core.index.IndexOperations;
+import org.springframework.data.mongodb.core.index.PartialIndexFilter;
+import org.springframework.data.mongodb.core.query.Criteria;
 
 @Configuration
 public class SaleIndexConfiguration {
@@ -33,6 +35,20 @@ public class SaleIndexConfiguration {
               .named("idx_tenantId_timestamp"));
       log.info("Índice idx_tenantId_timestamp criado na coleção sales");
     };
+  }
+
+  @Bean
+  ApplicationRunner ensureClientSaleIdIndex(MongoTemplate mongo) {
+    return arguments ->
+        mongo
+            .indexOps(SaleDocument.class)
+            .createIndex(
+                new Index()
+                    .on("tenantId", Sort.Direction.ASC)
+                    .on("clientSaleId", Sort.Direction.ASC)
+                    .unique()
+                    .partial(PartialIndexFilter.of(Criteria.where("clientSaleId").exists(true)))
+                    .named("uniq_tenantId_clientSaleId"));
   }
 
   static boolean coversTenantPeriod(IndexInfo index) {
