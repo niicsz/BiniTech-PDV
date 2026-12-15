@@ -6,6 +6,7 @@ import com.binitech.pdv.domain.DeliveryOrder;
 import com.binitech.pdv.domain.DeliveryStore;
 import com.binitech.pdv.domain.PixCharge;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Promotion;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.utils.enums.DeliveryFulfillment;
 import com.binitech.pdv.utils.enums.DeliveryOrderStatus;
@@ -44,7 +45,17 @@ public interface DeliveryUseCasePort {
   record StoreView(Tenant tenant, DeliveryStore store) {}
 
   record PublicStore(
-      Tenant tenant, DeliveryStore store, List<Product> products, boolean pixIntegrated) {}
+      Tenant tenant,
+      DeliveryStore store,
+      List<Product> products,
+      boolean pixIntegrated,
+      List<Promotion> promotions) {
+
+    public PublicStore(
+        Tenant tenant, DeliveryStore store, List<Product> products, boolean pixIntegrated) {
+      this(tenant, store, products, pixIntegrated, List.of());
+    }
+  }
 
   record PlacedOrder(DeliveryOrder order, DeliveryStore store, String whatsappUrl, PixCharge pix) {}
 

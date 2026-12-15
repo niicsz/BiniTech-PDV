@@ -155,7 +155,8 @@ public class DeliveryWebMapper {
         .products(
             view.products().stream()
                 .map(product -> toPublicProduct(product, store.getSchedule().enabled()))
-                .toList());
+                .toList())
+        .promotions(view.promotions().stream().map(PromotionWebMapper::toDto).toList());
   }
 
   public PlacedDeliveryOrderDTO toDto(PlacedOrder placed) {
@@ -307,7 +308,9 @@ public class DeliveryWebMapper {
                     .unitPrice(item.unitPrice())
                     .quantity(item.quantity())
                     .notes(item.notes())
-                    .subtotal(item.subtotal()))
+                    .subtotal(item.subtotal())
+                    .promotionDiscount(item.promotionDiscount())
+                    .promotionName(item.promotionName()))
         .toList();
   }
 

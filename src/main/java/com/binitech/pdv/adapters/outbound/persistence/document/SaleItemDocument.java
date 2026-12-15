@@ -26,4 +26,8 @@ public class SaleItemDocument {
   private double subtotal;
   private double discount;
   private double surcharge;
+  private double regularPrice;
+  private double promotionDiscount;
+  private String promotionId;
+  private String promotionName;
 }

@@ -57,5 +57,8 @@ public class DeliveryOrderDocument {
     private double unitPrice;
     private int quantity;
     private String notes;
+    private double promotionDiscount;
+    private String promotionId;
+    private String promotionName;
   }
 }

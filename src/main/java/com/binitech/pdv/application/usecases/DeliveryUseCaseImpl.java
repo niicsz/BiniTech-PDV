@@ -7,6 +7,7 @@ import com.binitech.pdv.application.ports.outbound.DeliveryCouponRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryOrderRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryStoreRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.PromotionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.domain.DeliveryAddress;
 import com.binitech.pdv.domain.DeliveryCoupon;
@@ -19,6 +20,8 @@ import com.binitech.pdv.domain.Money;
 import com.binitech.pdv.domain.Payment;
 import com.binitech.pdv.domain.PixCharge;
 import com.binitech.pdv.domain.Product;
+import com.binitech.pdv.domain.Promotion;
+import com.binitech.pdv.domain.PromotionPricing;
 import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
@@ -72,15 +75,25 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
   private final String frontendUrl;
   private final Clock clock;
   private final DeliveryCouponRepositoryPort coupons;
+  private final PromotionRepositoryPort promotions;
 
   public record Options(
       boolean featureEnabled,
       String frontendUrl,
       Clock clock,
-      DeliveryCouponRepositoryPort coupons) {
+      DeliveryCouponRepositoryPort coupons,
+      PromotionRepositoryPort promotions) {
 
     public Options(boolean featureEnabled, String frontendUrl, Clock clock) {
-      this(featureEnabled, frontendUrl, clock, null);
+      this(featureEnabled, frontendUrl, clock, null, null);
+    }
+
+    public Options(
+        boolean featureEnabled,
+        String frontendUrl,
+        Clock clock,
+        DeliveryCouponRepositoryPort coupons) {
+      this(featureEnabled, frontendUrl, clock, coupons, null);
     }
   }
 
@@ -93,6 +106,7 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
       SaleUseCasePort sales,
       PixUseCasePort pix) {
     this.coupons = options.coupons();
+    this.promotions = options.promotions();
     this.featureEnabled = options.featureEnabled();
     this.stores = stores;
     this.orders = orders;
@@ -233,7 +247,8 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
             .toList();
     boolean pixIntegrated =
         store.accepts(DeliveryPaymentMethod.PIX) && pix.isActive(tenant.getId());
-    return new PublicStore(tenant, store, catalog, pixIntegrated);
+    return new PublicStore(
+        tenant, store, catalog, pixIntegrated, publicPromotions(tenant.getId(), catalog));
   }
 
   @Override
@@ -372,6 +387,9 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
       saleItem.setProductId(item.productId());
       saleItem.setQuantity(Quantity.of(item.quantity()));
       saleItem.setUnitPrice(item.unitPrice());
+      saleItem.setPromotionDiscount(item.promotionDiscount());
+      saleItem.setPromotionId(item.promotionId());
+      saleItem.setPromotionName(item.promotionName());
       saleItems.add(saleItem);
     }
     sale.setItems(saleItems);
@@ -505,6 +523,40 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
             + (preorder ? " agora. Para encomendar, escolha o dia e o horário." : "."));
   }
 
+  private PromotionPricing pricing(String tenantId) {
+    if (promotions == null) {
+      return PromotionPricing.NONE;
+    }
+    return PromotionPricing.at(
+        promotions.findByTenantId(tenantId), clock.instant(), DeliverySchedule.ZONE);
+  }
+
+  private List<Promotion> publicPromotions(String tenantId, List<Product> catalog) {
+    Set<String> visible = catalog.stream().map(Product::getId).collect(Collectors.toSet());
+    return pricing(tenantId).running().stream()
+        .map(promotion -> onlyVisible(promotion, visible))
+        .filter(promotion -> !promotion.getProductIds().isEmpty())
+        .toList();
+  }
+
+  private static Promotion onlyVisible(Promotion source, Set<String> visible) {
+    Promotion copy = new Promotion();
+    copy.setId(source.getId());
+    copy.setName(source.getName());
+    copy.setKind(source.getKind());
+    copy.setProductIds(source.getProductIds().stream().filter(visible::contains).toList());
+    copy.setPrice(source.getPrice());
+    copy.setPercent(source.getPercent());
+    copy.setBuyQuantity(source.getBuyQuantity());
+    copy.setPayQuantity(source.getPayQuantity());
+    copy.setStartsAt(source.getStartsAt());
+    copy.setEndsAt(source.getEndsAt());
+    copy.setWeekdays(source.getWeekdays());
+    copy.setActive(source.isActive());
+    copy.setCreatedAt(source.getCreatedAt());
+    return copy;
+  }
+
   private List<DeliveryOrderItem> items(
       List<OrderLine> lines, DeliveryStore store, boolean scheduled) {
     if (lines == null || lines.isEmpty()) {
@@ -534,16 +586,27 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
       ensureStock(product, total.getValue(), store, scheduled);
       catalog.put(productId, product);
     }
+    PromotionPricing pricing = pricing(store.getTenantId());
     return lines.stream()
         .map(
             line -> {
               Product product = catalog.get(line.productId());
+              double regularPrice = Money.round(product.getPrice());
+              Optional<PromotionPricing.Applied> applied =
+                  pricing.best(
+                      product.getId(),
+                      regularPrice,
+                      Quantity.of(line.quantity()),
+                      product.getUnit());
               return new DeliveryOrderItem(
                   product.getId(),
                   product.getDescription(),
-                  Money.round(product.getPrice()),
+                  applied.map(PromotionPricing.Applied::unitPrice).orElse(regularPrice),
                   line.quantity(),
-                  trimToNull(line.notes()));
+                  trimToNull(line.notes()),
+                  applied.map(PromotionPricing.Applied::promotionDiscount).orElse(0.0),
+                  applied.map(PromotionPricing.Applied::promotionId).orElse(null),
+                  applied.map(PromotionPricing.Applied::promotionName).orElse(null));
             })
         .toList();
   }

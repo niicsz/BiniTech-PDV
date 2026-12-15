@@ -25,6 +25,8 @@ tags:
     description: Abertura, sangria, suprimento e fechamento de caixa
   - name: Pix
     description: Pix integrado com QR dinâmico e baixa automática
+  - name: Promotions
+    description: Promoções programadas aplicadas sozinhas no caixa e no cardápio online
   - name: PublicDelivery
     description: Cardápio e pedidos públicos do delivery
   - name: Images
@@ -1271,6 +1273,92 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorDTO'
 
+  /api/promotions:
+    get:
+      tags: [Promotions]
+      summary: Listar promoções da loja
+      operationId: listPromotions
+      responses:
+        '200':
+          description: Promoções mais recentes primeiro
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PromotionDTO'
+    post:
+      tags: [Promotions]
+      summary: Criar promoção (administrador)
+      operationId: createPromotion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavePromotionDTO'
+      responses:
+        '201':
+          description: Promoção criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromotionDTO'
+        '400':
+          description: Promoção inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
+  /api/promotions/{id}:
+    put:
+      tags: [Promotions]
+      summary: Alterar, ativar ou desativar promoção (administrador)
+      operationId: updatePromotion
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavePromotionDTO'
+      responses:
+        '200':
+          description: Promoção salva
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromotionDTO'
+        '400':
+          description: Promoção inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Promoção não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/delivery/orders:
     get:
       tags: [Delivery]
@@ -1922,6 +2010,9 @@ components:
         totalAmount:
           type: number
           format: double
+        promotionDiscount:
+          type: number
+          format: double
         totalCost:
           type: number
           format: double
@@ -2064,6 +2155,16 @@ components:
         surcharge:
           type: number
           format: double
+        regularPrice:
+          type: number
+          format: double
+        promotionDiscount:
+          type: number
+          format: double
+        promotionId:
+          type: string
+        promotionName:
+          type: string
 
     CreateSaleDTO:
       type: object
@@ -2139,6 +2240,16 @@ components:
           minimum: 0.01
           maximum: 1000000
           description: Preço cobrado no caixa sem internet. Só vale junto com offlineAt.
+        promotionId:
+          type: string
+          maxLength: 64
+          description: Promoção aplicada no caixa sem internet. Só vale junto com offlineAt.
+        promotionDiscount:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: Desconto do leve e pague dado no caixa sem internet. Só vale junto com offlineAt.
 
     PaymentDTO:
       type: object
@@ -2250,6 +2361,58 @@ components:
         action: { type: string, enum: [CREATED, UPDATED, IGNORED, ERROR] }
         productId: { type: string }
         error: { type: string }
+
+    PromotionKindDTO:
+      type: string
+      enum: [FIXED_PRICE, PERCENT_OFF, BUY_X_PAY_Y]
+
+    PromotionDTO:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind:
+          $ref: '#/components/schemas/PromotionKindDTO'
+        productIds:
+          type: array
+          items: { type: string }
+        price: { type: number, format: double }
+        percent: { type: integer }
+        buyQuantity: { type: integer }
+        payQuantity: { type: integer }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        weekdays:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeekDayDTO'
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    SavePromotionDTO:
+      type: object
+      required: [name, kind, productIds, active]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        kind:
+          $ref: '#/components/schemas/PromotionKindDTO'
+        productIds:
+          type: array
+          minItems: 1
+          maxItems: 300
+          items: { type: string, maxLength: 64 }
+        price: { type: number, format: double, minimum: 0, maximum: 1000000 }
+        percent: { type: integer, minimum: 0, maximum: 100 }
+        buyQuantity: { type: integer, minimum: 0, maximum: 1000 }
+        payQuantity: { type: integer, minimum: 0, maximum: 1000 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        weekdays:
+          type: array
+          maxItems: 7
+          items:
+            $ref: '#/components/schemas/WeekDayDTO'
+        active: { type: boolean }
 
     ErrorDTO:
       type: object
@@ -2685,6 +2848,8 @@ components:
         quantity: { type: integer }
         notes: { type: string }
         subtotal: { type: number, format: double }
+        promotionDiscount: { type: number, format: double }
+        promotionName: { type: string }
 
     DeliveryOrderDTO:
       type: object
@@ -2777,6 +2942,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PublicDeliveryProductDTO'
+        promotions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PromotionDTO'
 
     PlaceDeliveryOrderItemDTO:
       type: object

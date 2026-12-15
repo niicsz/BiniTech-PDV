@@ -4,12 +4,16 @@ import com.binitech.pdv.application.ports.inbound.SaleUseCasePort;
 import com.binitech.pdv.application.ports.outbound.CashSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.PreSaleRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.PromotionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.domain.CashSession;
+import com.binitech.pdv.domain.Money;
 import com.binitech.pdv.domain.PreSale;
 import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.ProductSalesReport;
 import com.binitech.pdv.domain.ProductSalesSummary;
+import com.binitech.pdv.domain.Promotion;
+import com.binitech.pdv.domain.PromotionPricing;
 import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
@@ -55,6 +59,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
   private final SaleFiscalPublisher fiscalPublisher;
   private final CashSessionRepositoryPort cashSessions;
   private final PreSaleRepositoryPort preSales;
+  private final PromotionRepositoryPort promotions;
 
   public SaleUseCaseImpl(
       SaleRepositoryPort saleRepository,
@@ -87,12 +92,31 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       SaleFiscalPublisher fiscalPublisher,
       CashSessionRepositoryPort cashSessions,
       PreSaleRepositoryPort preSales) {
+    this(
+        saleRepository,
+        productRepository,
+        businessZone,
+        fiscalPublisher,
+        cashSessions,
+        preSales,
+        null);
+  }
+
+  public SaleUseCaseImpl(
+      SaleRepositoryPort saleRepository,
+      ProductRepositoryPort productRepository,
+      ZoneId businessZone,
+      SaleFiscalPublisher fiscalPublisher,
+      CashSessionRepositoryPort cashSessions,
+      PreSaleRepositoryPort preSales,
+      PromotionRepositoryPort promotions) {
     this.saleRepository = saleRepository;
     this.productRepository = productRepository;
     this.businessZone = businessZone;
     this.fiscalPublisher = fiscalPublisher;
     this.cashSessions = cashSessions;
     this.preSales = preSales;
+    this.promotions = promotions;
   }
 
   @Override
@@ -111,7 +135,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     prepareOffline(sale);
 
     Map<String, Product> productsById = loadProductsForSale(sale.getItems());
-    validateAndEnrichItems(sale, productsById, tenantId);
+    validateAndEnrichItems(sale, productsById, tenantId, pricingFor(sale, tenantId));
 
     sale.recalculate();
     sale.validate();
@@ -155,7 +179,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
   @Override
   public Sale previewSale(Sale sale, String tenantId) {
     Map<String, Product> productsById = loadProductsForSale(sale.getItems());
-    validateAndEnrichItems(sale, productsById, tenantId);
+    validateAndEnrichItems(sale, productsById, tenantId, pricingFor(sale, tenantId));
     sale.recalculate();
     sale.validate();
     if (hasPreSale(sale)) {
@@ -307,8 +331,16 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     return productsById;
   }
 
+  private PromotionPricing pricingFor(Sale sale, String tenantId) {
+    if (promotions == null) {
+      return PromotionPricing.NONE;
+    }
+    Instant at = sale.getPricedAt() == null ? Instant.now() : sale.getPricedAt();
+    return PromotionPricing.at(promotions.findByTenantId(tenantId), at, businessZone);
+  }
+
   private void validateAndEnrichItems(
-      Sale sale, Map<String, Product> productsById, String tenantId) {
+      Sale sale, Map<String, Product> productsById, String tenantId, PromotionPricing pricing) {
     for (SaleItem item : sale.getItems()) {
       Product product = productsById.get(item.getProductId());
       validateProductTenant(product, tenantId);
@@ -319,7 +351,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       item.setQuantity(
           Quantity.require(item.getQuantity(), product.getUnit(), product.getDescription()));
       validateStock(sale, item, product);
-      enrichItem(item, product, keepsChargedPrice(sale, item));
+      enrichItem(item, product, keepsChargedPrice(sale, item), pricing);
     }
   }
 
@@ -368,13 +400,44 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     return sale.isAgreedPrices() && (!sale.isOffline() || item.getUnitPrice() > 0);
   }
 
-  private void enrichItem(SaleItem item, Product product, boolean agreedPrice) {
+  private void enrichItem(
+      SaleItem item, Product product, boolean agreedPrice, PromotionPricing pricing) {
     item.setProductDescription(product.getDescription());
-    if (!agreedPrice) {
-      item.setUnitPrice(product.getPrice());
-    }
     item.setCostPrice(product.getCostPrice());
-    item.recalculateSubtotal();
+    double regularPrice = product.getPrice();
+    if (agreedPrice) {
+      keepAgreedPromotion(item, regularPrice, pricing);
+      return;
+    }
+    pricing
+        .best(product.getId(), regularPrice, item.getQuantity(), product.getUnit())
+        .ifPresentOrElse(
+            applied ->
+                item.applyPromotion(
+                    regularPrice,
+                    applied.unitPrice(),
+                    applied.promotionDiscount(),
+                    applied.promotionId(),
+                    applied.promotionName()),
+            () -> item.applyPromotion(regularPrice, regularPrice, 0, null, null));
+  }
+
+  private static void keepAgreedPromotion(
+      SaleItem item, double regularPrice, PromotionPricing pricing) {
+    double gross = Money.multiply(item.getUnitPrice(), item.getQuantity());
+    double promotionDiscount = Money.round(item.getPromotionDiscount());
+    if (promotionDiscount < 0
+        || (promotionDiscount > 0 && Money.compare(promotionDiscount, gross) >= 0)) {
+      throw new BusinessException(
+          "Desconto de promoção inválido para " + item.getProductDescription() + ".");
+    }
+    String promotionId = item.getPromotionId();
+    String promotionName =
+        promotionId == null
+            ? null
+            : pricing.find(promotionId).map(Promotion::getName).orElse(item.getPromotionName());
+    item.applyPromotion(
+        regularPrice, item.getUnitPrice(), promotionDiscount, promotionId, promotionName);
   }
 
   @Override

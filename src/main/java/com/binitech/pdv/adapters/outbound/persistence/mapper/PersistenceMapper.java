@@ -27,6 +27,7 @@ public interface PersistenceMapper {
   @Mapping(target = "skipStockValidation", ignore = true)
   @Mapping(target = "agreedPrices", ignore = true)
   @Mapping(target = "paymentConfirmed", ignore = true)
+  @Mapping(target = "pricedAt", ignore = true)
   Sale toDomain(SaleDocument document);
 
   SaleItemDocument toDocument(SaleItem item);

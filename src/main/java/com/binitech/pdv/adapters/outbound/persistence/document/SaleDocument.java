@@ -52,6 +52,7 @@ public class SaleDocument {
   private Integer returnsVersion;
   private double itemsTotal;
   private double discount;
+  private double promotionDiscount;
   private double surcharge;
   private String cashSessionId;
   private String preSaleId;
