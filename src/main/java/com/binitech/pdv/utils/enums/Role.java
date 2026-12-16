@@ -4,5 +4,9 @@ public enum Role {
   SUPER_ADMIN,
   ADMIN,
   TENANT_ADMIN,
-  OPERATOR
+  OPERATOR;
+
+  public boolean managesStore() {
+    return this != OPERATOR;
+  }
 }

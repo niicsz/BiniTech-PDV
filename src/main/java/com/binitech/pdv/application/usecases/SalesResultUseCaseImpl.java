@@ -22,7 +22,7 @@ public class SalesResultUseCaseImpl implements SalesResultUseCasePort {
   @Override
   public SalesResult salesResult(
       LocalDate startDate, LocalDate endDate, String tenantId, Role role) {
-    if (!ApprovalUseCaseImpl.isManager(role)) {
+    if (role == null || !role.managesStore()) {
       throw new PermissionDeniedException(
           "Só o administrador da loja vê o resultado e a curva ABC.");
     }
