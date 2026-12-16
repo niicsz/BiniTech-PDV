@@ -9,7 +9,7 @@ public record ManagerPin(String userId, String tenantId, String hash, Instant up
 
   public static final int MAX_FAILURES = 5;
   public static final Duration LOCK = Duration.ofMinutes(15);
-  private static final Pattern FORMAT = Pattern.compile("[0-9]{6}");
+  private static final Pattern FORMAT = Pattern.compile("\\d{6}");
   private static final String ASCENDING = "01234567890";
   private static final String DESCENDING = "09876543210";
 
