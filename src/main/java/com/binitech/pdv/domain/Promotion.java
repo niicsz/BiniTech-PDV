@@ -71,30 +71,36 @@ public class Promotion {
 
   private void validateRule() {
     switch (kind) {
-      case FIXED_PRICE -> {
-        if (productIds.size() != 1) {
-          throw new BusinessException(
-              "O preço promocional vale para um produto só. Para vários produtos, use desconto em porcentagem.");
-        }
-        if (Money.compare(price, MIN_UNIT_PRICE) < 0) {
-          throw new BusinessException("Informe o preço promocional.");
-        }
-      }
-      case PERCENT_OFF -> {
-        if (percent < MIN_PERCENT || percent > MAX_PERCENT) {
-          throw new BusinessException(
-              "O desconto precisa ficar entre " + MIN_PERCENT + "% e " + MAX_PERCENT + "%.");
-        }
-      }
-      case BUY_X_PAY_Y -> {
-        if (buyQuantity < 2 || buyQuantity > MAX_BUY_QUANTITY) {
-          throw new BusinessException(
-              "Informe quantas unidades o cliente leva, de 2 a " + MAX_BUY_QUANTITY + ".");
-        }
-        if (payQuantity < 1 || payQuantity >= buyQuantity) {
-          throw new BusinessException("O cliente precisa pagar menos unidades do que leva.");
-        }
-      }
+      case FIXED_PRICE -> validateFixedPrice();
+      case PERCENT_OFF -> validatePercent();
+      case BUY_X_PAY_Y -> validateBuyAndPay();
+    }
+  }
+
+  private void validateFixedPrice() {
+    if (productIds.size() != 1) {
+      throw new BusinessException(
+          "O preço promocional vale para um produto só. Para vários produtos, use desconto em porcentagem.");
+    }
+    if (Money.compare(price, MIN_UNIT_PRICE) < 0) {
+      throw new BusinessException("Informe o preço promocional.");
+    }
+  }
+
+  private void validatePercent() {
+    if (percent < MIN_PERCENT || percent > MAX_PERCENT) {
+      throw new BusinessException(
+          "O desconto precisa ficar entre " + MIN_PERCENT + "% e " + MAX_PERCENT + "%.");
+    }
+  }
+
+  private void validateBuyAndPay() {
+    if (buyQuantity < 2 || buyQuantity > MAX_BUY_QUANTITY) {
+      throw new BusinessException(
+          "Informe quantas unidades o cliente leva, de 2 a " + MAX_BUY_QUANTITY + ".");
+    }
+    if (payQuantity < 1 || payQuantity >= buyQuantity) {
+      throw new BusinessException("O cliente precisa pagar menos unidades do que leva.");
     }
   }
 

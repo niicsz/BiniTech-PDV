@@ -100,10 +100,9 @@ class PromotionUseCaseImplTest {
   @Test
   @DisplayName("Operador de caixa não cria promoção")
   void cashierCannotCreate() {
-    assertThatThrownBy(
-            () ->
-                useCase.savePromotion(
-                    "t1", null, changes(PromotionKind.PERCENT_OFF, "p1"), Role.OPERATOR))
+    Promotion changes = changes(PromotionKind.PERCENT_OFF, "p1");
+
+    assertThatThrownBy(() -> useCase.savePromotion("t1", null, changes, Role.OPERATOR))
         .isInstanceOf(PermissionDeniedException.class);
     verify(promotions, never()).save(any());
   }
@@ -111,10 +110,9 @@ class PromotionUseCaseImplTest {
   @Test
   @DisplayName("Produto de outra loja não entra na promoção")
   void rejectsOtherTenantProduct() {
-    assertThatThrownBy(
-            () ->
-                useCase.savePromotion(
-                    "t1", null, changes(PromotionKind.PERCENT_OFF, "outra"), Role.TENANT_ADMIN))
+    Promotion changes = changes(PromotionKind.PERCENT_OFF, "outra");
+
+    assertThatThrownBy(() -> useCase.savePromotion("t1", null, changes, Role.TENANT_ADMIN))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("não foi encontrado");
   }
@@ -122,10 +120,9 @@ class PromotionUseCaseImplTest {
   @Test
   @DisplayName("Leve e pague recusa produto vendido por peso")
   void buyAndPayRejectsWeight() {
-    assertThatThrownBy(
-            () ->
-                useCase.savePromotion(
-                    "t1", null, changes(PromotionKind.BUY_X_PAY_Y, "kg"), Role.TENANT_ADMIN))
+    Promotion changes = changes(PromotionKind.BUY_X_PAY_Y, "kg");
+
+    assertThatThrownBy(() -> useCase.savePromotion("t1", null, changes, Role.TENANT_ADMIN))
         .hasMessageContaining("por unidade");
   }
 
@@ -144,10 +141,9 @@ class PromotionUseCaseImplTest {
   void updateOtherTenant() {
     when(promotions.findById("x", "t1")).thenReturn(Optional.empty());
 
-    assertThatThrownBy(
-            () ->
-                useCase.savePromotion(
-                    "t1", "x", changes(PromotionKind.PERCENT_OFF, "p1"), Role.TENANT_ADMIN))
+    Promotion changes = changes(PromotionKind.PERCENT_OFF, "p1");
+
+    assertThatThrownBy(() -> useCase.savePromotion("t1", "x", changes, Role.TENANT_ADMIN))
         .isInstanceOf(ResourceNotFoundException.class);
   }
 
@@ -164,10 +160,9 @@ class PromotionUseCaseImplTest {
             });
     when(promotions.findByTenantId("t1")).thenReturn(active);
 
-    assertThatThrownBy(
-            () ->
-                useCase.savePromotion(
-                    "t1", null, changes(PromotionKind.PERCENT_OFF, "p1"), Role.TENANT_ADMIN))
+    Promotion changes = changes(PromotionKind.PERCENT_OFF, "p1");
+
+    assertThatThrownBy(() -> useCase.savePromotion("t1", null, changes, Role.TENANT_ADMIN))
         .hasMessageContaining("no máximo");
   }
 }

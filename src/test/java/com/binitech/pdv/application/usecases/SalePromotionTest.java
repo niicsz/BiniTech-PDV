@@ -172,8 +172,9 @@ class SalePromotionTest {
     SaleItem forged = item("p1", 3);
     forged.setPromotionDiscount(14.0);
     forged.setPromotionId("leve3");
+    Sale request = sale(1.0, forged);
 
-    assertThatThrownBy(() -> useCase.createSale(sale(1.0, forged), "u1", "t1"))
+    assertThatThrownBy(() -> useCase.createSale(request, "u1", "t1"))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("Pagamento insuficiente");
   }
