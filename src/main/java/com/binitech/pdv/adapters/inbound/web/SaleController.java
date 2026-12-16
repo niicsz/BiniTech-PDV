@@ -10,6 +10,7 @@ import com.binitech.pdv.application.ports.inbound.SaleUseCasePort;
 import com.binitech.pdv.domain.ProductSalesSummary;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.utils.LogSanitizer;
+import com.binitech.pdv.utils.enums.Role;
 import java.time.LocalDate;
 import java.util.List;
 import org.slf4j.Logger;
@@ -46,7 +47,7 @@ public class SaleController implements SalesApi {
         "Venda criada com sucesso: id={} total={}",
         LogSanitizer.maskId(created.getId()),
         created.getTotalAmount());
-    return ResponseEntity.status(HttpStatus.CREATED).body(webMapper.toDto(created));
+    return ResponseEntity.status(HttpStatus.CREATED).body(toDto(created));
   }
 
   @Override
@@ -67,7 +68,7 @@ public class SaleController implements SalesApi {
     }
 
     log.debug("Retornando {} venda(s)", sales.size());
-    return ResponseEntity.ok(webMapper.toSaleDtoList(sales));
+    return ResponseEntity.ok(toDtos(sales));
   }
 
   @Override
@@ -88,7 +89,7 @@ public class SaleController implements SalesApi {
         "Venda encontrada: id={} total={}",
         LogSanitizer.maskId(sale.getId()),
         sale.getTotalAmount());
-    return ResponseEntity.ok(webMapper.toDto(sale));
+    return ResponseEntity.ok(toDto(sale));
   }
 
   @Override
@@ -98,7 +99,7 @@ public class SaleController implements SalesApi {
     if (log.isInfoEnabled()) {
       log.info("Retornando {} venda(s) em débito", debtors.size());
     }
-    return ResponseEntity.ok(webMapper.toSaleDtoList(debtors));
+    return ResponseEntity.ok(toDtos(debtors));
   }
 
   @Override
@@ -113,13 +114,13 @@ public class SaleController implements SalesApi {
             userProvider.getUserId(),
             userProvider.getTenantId(),
             userProvider.getUserRole());
-    return ResponseEntity.status(HttpStatus.CREATED).body(webMapper.toDto(updated));
+    return ResponseEntity.status(HttpStatus.CREATED).body(toDto(updated));
   }
 
   @Override
   public ResponseEntity<SaleDTO> reviewSale(String id) {
     return ResponseEntity.ok(
-        webMapper.toDto(
+        toDto(
             saleUseCase.reviewSale(
                 id,
                 userProvider.getTenantId(),
@@ -138,6 +139,17 @@ public class SaleController implements SalesApi {
     if (log.isInfoEnabled()) {
       log.info("Venda marcada como paga com sucesso: id={}", LogSanitizer.maskId(updated.getId()));
     }
-    return ResponseEntity.ok(webMapper.toDto(updated));
+    return ResponseEntity.ok(toDto(updated));
+  }
+
+  private SaleDTO toDto(Sale sale) {
+    return SaleCosts.visibleTo(userProvider.getUserRole(), webMapper.toDto(sale));
+  }
+
+  private List<SaleDTO> toDtos(List<Sale> sales) {
+    Role role = userProvider.getUserRole();
+    return webMapper.toSaleDtoList(sales).stream()
+        .map(sale -> SaleCosts.visibleTo(role, sale))
+        .toList();
   }
 }

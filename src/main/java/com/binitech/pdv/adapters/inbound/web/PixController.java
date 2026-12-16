@@ -90,7 +90,10 @@ public class PixController implements PixApi {
       dto.qrCode(charge.getQrCode()).qrCodeBase64(charge.getQrCodeBase64());
     }
     if (charge.getSaleId() != null) {
-      dto.sale(webMapper.toDto(sales.findById(charge.getSaleId(), charge.getTenantId())));
+      dto.sale(
+          SaleCosts.visibleTo(
+              userProvider.getUserRole(),
+              webMapper.toDto(sales.findById(charge.getSaleId(), charge.getTenantId()))));
     }
     return dto;
   }
