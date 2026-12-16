@@ -13,7 +13,9 @@ public interface TenantRepositoryPort {
 
   Optional<Tenant> findBySlug(String slug);
 
-  Optional<Tenant> findByBillingEmail(String billingEmail);
+  boolean existsByBillingEmail(String billingEmail);
+
+  List<Tenant> findNetwork(String networkKey);
 
   boolean existsBySlug(String slug);
 

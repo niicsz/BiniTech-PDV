@@ -35,8 +35,15 @@ public class TenantRepositoryAdapter implements TenantRepositoryPort {
   }
 
   @Override
-  public Optional<Tenant> findByBillingEmail(String billingEmail) {
-    return repository.findByBillingEmail(billingEmail).map(this::toDomain);
+  public boolean existsByBillingEmail(String billingEmail) {
+    return repository.existsByBillingEmail(billingEmail);
+  }
+
+  @Override
+  public List<Tenant> findNetwork(String networkKey) {
+    return repository.findAllByIdOrNetworkId(networkKey, networkKey).stream()
+        .map(this::toDomain)
+        .toList();
   }
 
   @Override
@@ -74,6 +81,7 @@ public class TenantRepositoryAdapter implements TenantRepositoryPort {
         .extraUsers(tenant.getExtraUsers())
         .billingCycle(tenant.getBillingCycle().name())
         .contactPhone(tenant.getContactPhone())
+        .networkId(tenant.getNetworkId())
         .trialEmailsSent(tenant.getTrialEmailsSent())
         .build();
   }
@@ -98,6 +106,7 @@ public class TenantRepositoryAdapter implements TenantRepositoryPort {
     tenant.setExtraUsers(doc.getExtraUsers());
     tenant.setBillingCycle(BillingCycle.fromStored(doc.getBillingCycle()));
     tenant.setContactPhone(doc.getContactPhone());
+    tenant.setNetworkId(doc.getNetworkId());
     tenant.setTrialEmailsSent(doc.getTrialEmailsSent());
     return tenant;
   }

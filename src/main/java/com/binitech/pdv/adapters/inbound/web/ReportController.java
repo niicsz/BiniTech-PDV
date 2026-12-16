@@ -36,7 +36,7 @@ public class ReportController implements ReportsApi {
             .products(result.products().stream().map(ReportController::toDto).toList()));
   }
 
-  private static IncomeStatementDTO toDto(IncomeStatement statement) {
+  static IncomeStatementDTO toDto(IncomeStatement statement) {
     return new IncomeStatementDTO()
         .salesCount(statement.salesCount())
         .grossSales(statement.grossSales())

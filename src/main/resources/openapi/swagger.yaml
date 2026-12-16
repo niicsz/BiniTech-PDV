@@ -27,6 +27,8 @@ tags:
     description: Pix integrado com QR dinâmico e baixa automática
   - name: Reports
     description: Resultado do período e curva ABC dos produtos
+  - name: Stores
+    description: Várias lojas na mesma conta
   - name: Approvals
     description: Liberação do gerente com PIN para desconto e cancelamento no caixa
   - name: Promotions
@@ -1348,6 +1350,111 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorDTO'
 
+  /api/auth/stores:
+    get:
+      tags: [Stores]
+      summary: Lojas da conta a que o usuário tem acesso
+      operationId: listStores
+      responses:
+        '200':
+          description: Lojas na ordem em que foram criadas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StoreDTO'
+
+  /api/auth/stores/{storeId}/session:
+    post:
+      tags: [Stores]
+      summary: Trocar a sessão para outra loja da conta
+      operationId: openStoreSession
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Nova sessão; a anterior é encerrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponseDTO'
+        '404':
+          description: Loja fora da conta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
+  /api/stores:
+    post:
+      tags: [Stores]
+      summary: Adicionar outra loja à conta, com plano e teste próprios (administrador)
+      operationId: addStore
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddStoreRequestDTO'
+      responses:
+        '201':
+          description: Loja criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddedStoreDTO'
+        '400':
+          description: Dados inválidos ou limite de lojas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
+  /api/stores/summary:
+    get:
+      tags: [Stores]
+      summary: Resultado do período em cada loja da conta e o total (administrador)
+      operationId: getStoresSummary
+      parameters:
+        - name: startDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: endDate
+          in: query
+          required: true
+          description: No máximo 31 dias contando a data inicial
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Resultado por loja; lojas com assinatura suspensa ficam de fora
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoresSummaryDTO'
+        '400':
+          description: Período inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/approvals:
     get:
       tags: [Approvals]
@@ -2625,6 +2732,60 @@ components:
           description: Produtos vendidos no período, do maior faturamento para o menor
           items:
             $ref: '#/components/schemas/ProductResultDTO'
+
+    StoreSituationDTO:
+      type: string
+      enum: [ACTIVE, TRIAL, TRIAL_ENDED, SUSPENDED]
+
+    StoreDTO:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        planId: { type: string }
+        situation:
+          $ref: '#/components/schemas/StoreSituationDTO'
+        trialEndsAt: { type: string, format: date }
+        current:
+          type: boolean
+          description: Loja da sessão atual
+
+    AddStoreRequestDTO:
+      type: object
+      required: [name, planId, termsVersion]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        planId: { type: string, pattern: '^(starter|pro|enterprise)$' }
+        billingCycle: { type: string, pattern: '^(MONTHLY|YEARLY)$' }
+        termsVersion: { type: string, minLength: 1, maxLength: 20 }
+        copyProducts:
+          type: boolean
+          description: Copia os produtos ativos da loja atual, com estoque zerado e sem foto
+
+    AddedStoreDTO:
+      type: object
+      properties:
+        store:
+          $ref: '#/components/schemas/StoreDTO'
+        copiedProducts: { type: integer }
+
+    StoreResultDTO:
+      type: object
+      properties:
+        storeId: { type: string }
+        name: { type: string }
+        statement:
+          $ref: '#/components/schemas/IncomeStatementDTO'
+
+    StoresSummaryDTO:
+      type: object
+      properties:
+        stores:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoreResultDTO'
+        total:
+          $ref: '#/components/schemas/IncomeStatementDTO'
 
     IncomeStatementDTO:
       type: object

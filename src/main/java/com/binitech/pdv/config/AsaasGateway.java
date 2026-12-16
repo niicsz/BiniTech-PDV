@@ -30,6 +30,7 @@ public class AsaasGateway {
   private static final DateTimeFormatter DUE_DATE_FORMAT =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
   private static final int CHECKOUT_MINUTES_TO_EXPIRE = 60;
+  private static final int MAX_SUBSCRIPTIONS = 100;
 
   private final AsaasProperties properties;
   private final RestClient client;
@@ -187,7 +188,7 @@ public class AsaasGateway {
     }
   }
 
-  public String findActiveSubscriptionId(String customerId) {
+  public List<String> findActiveSubscriptionIds(String customerId) {
     try {
       Page<IdOnly> page =
           client
@@ -197,11 +198,13 @@ public class AsaasGateway {
                       uri.path("/subscriptions")
                           .queryParam("customer", customerId)
                           .queryParam("status", "ACTIVE")
-                          .queryParam("limit", 1)
+                          .queryParam("limit", MAX_SUBSCRIPTIONS)
                           .build())
               .retrieve()
               .body(new ParameterizedTypeReference<Page<IdOnly>>() {});
-      return firstOf(page).map(IdOnly::id).orElse(null);
+      return page == null || page.data() == null
+          ? List.of()
+          : page.data().stream().map(IdOnly::id).toList();
     } catch (RestClientException e) {
       throw new AsaasException("Falha ao consultar assinaturas no Asaas", e);
     }

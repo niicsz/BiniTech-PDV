@@ -17,6 +17,7 @@ import com.binitech.pdv.application.ports.inbound.ProductUseCasePort;
 import com.binitech.pdv.application.ports.inbound.PromotionUseCasePort;
 import com.binitech.pdv.application.ports.inbound.SaleUseCasePort;
 import com.binitech.pdv.application.ports.inbound.SalesResultUseCasePort;
+import com.binitech.pdv.application.ports.inbound.StoreNetworkUseCasePort;
 import com.binitech.pdv.application.ports.inbound.TenantUseCasePort;
 import com.binitech.pdv.application.ports.inbound.TrialNurtureUseCasePort;
 import com.binitech.pdv.application.ports.inbound.UserManagementUseCasePort;
@@ -63,6 +64,7 @@ import com.binitech.pdv.application.usecases.SaleApprovalGuard;
 import com.binitech.pdv.application.usecases.SaleFiscalPublisher;
 import com.binitech.pdv.application.usecases.SaleUseCaseImpl;
 import com.binitech.pdv.application.usecases.SalesResultUseCaseImpl;
+import com.binitech.pdv.application.usecases.StoreNetworkUseCaseImpl;
 import com.binitech.pdv.application.usecases.TenantUseCaseImpl;
 import com.binitech.pdv.application.usecases.TrialNurtureUseCaseImpl;
 import com.binitech.pdv.application.usecases.UserManagementUseCaseImpl;
@@ -139,6 +141,28 @@ public class BeanConfig {
       SaleRepositoryPort saleRepositoryPort,
       @Value("${app.business-time-zone:America/Sao_Paulo}") String businessTimeZone) {
     return new SalesResultUseCaseImpl(saleRepositoryPort, ZoneId.of(businessTimeZone));
+  }
+
+  @Bean
+  public StoreNetworkUseCasePort storeNetworkUseCasePort(
+      TenantRepositoryPort tenantRepositoryPort,
+      UserRepositoryPort userRepositoryPort,
+      SubscriptionRepositoryPort subscriptionRepositoryPort,
+      ProductRepositoryPort productRepositoryPort,
+      TenantUseCasePort tenantUseCasePort,
+      SalesResultUseCasePort salesResultUseCasePort,
+      AuthenticationGateway authenticationGateway,
+      @Value("${app.business-time-zone:America/Sao_Paulo}") String businessTimeZone) {
+    return new StoreNetworkUseCaseImpl(
+        new StoreNetworkUseCaseImpl.Repositories(
+            tenantRepositoryPort,
+            userRepositoryPort,
+            subscriptionRepositoryPort,
+            productRepositoryPort),
+        tenantUseCasePort,
+        salesResultUseCasePort,
+        authenticationGateway,
+        Clock.system(ZoneId.of(businessTimeZone)));
   }
 
   @Bean

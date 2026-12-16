@@ -11,7 +11,9 @@ public interface SpringDataTenantRepository extends MongoRepository<TenantDocume
 
   Optional<TenantDocument> findBySlug(String slug);
 
-  Optional<TenantDocument> findByBillingEmail(String billingEmail);
+  boolean existsByBillingEmail(String billingEmail);
+
+  List<TenantDocument> findAllByIdOrNetworkId(String id, String networkId);
 
   boolean existsBySlug(String slug);
 

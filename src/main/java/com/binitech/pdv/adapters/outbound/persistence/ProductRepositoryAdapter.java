@@ -261,6 +261,13 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
   }
 
   @Override
+  public List<Product> findAllActiveByTenantId(String tenantId) {
+    return repository.findAllByTenantIdAndActiveTrue(tenantId).stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
+
+  @Override
   public long countActiveByTenantId(String tenantId) {
     return repository.countByTenantIdAndActiveTrue(tenantId);
   }

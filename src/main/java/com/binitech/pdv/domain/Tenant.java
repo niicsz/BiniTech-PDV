@@ -30,6 +30,7 @@ public class Tenant {
   private int extraUsers;
   private BillingCycle billingCycle;
   private String contactPhone;
+  private String networkId;
   private Set<String> trialEmailsSent = new LinkedHashSet<>();
 
   public Tenant() {}
@@ -56,6 +57,18 @@ public class Tenant {
 
   public void setTermsAcceptedIp(String termsAcceptedIp) {
     this.termsAcceptedIp = termsAcceptedIp;
+  }
+
+  public String getNetworkId() {
+    return networkId;
+  }
+
+  public void setNetworkId(String networkId) {
+    this.networkId = networkId;
+  }
+
+  public String networkKey() {
+    return networkId == null ? id : networkId;
   }
 
   public String getContactPhone() {

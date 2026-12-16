@@ -39,5 +39,6 @@ public class TenantDocument {
   private int extraUsers;
   private String billingCycle;
   private String contactPhone;
+  private String networkId;
   private Set<String> trialEmailsSent;
 }

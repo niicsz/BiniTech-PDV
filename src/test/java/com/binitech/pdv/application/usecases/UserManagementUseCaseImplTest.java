@@ -10,6 +10,7 @@ import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.config.TokenBlacklistService;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.User;
+import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.enums.Role;
@@ -211,6 +212,36 @@ class UserManagementUseCaseImplTest {
     assertEquals("tenant-a", result.getTenantId());
     assertEquals("pedro@email.com", result.getUsername());
     assertTrue(result.isActive());
+  }
+
+  @Test
+  @DisplayName("E-mail que já é de outra loja da conta não vira um segundo usuário")
+  void createUser_withEmailFromAnotherStore_shouldBeRefused() {
+    Tenant second = activeTenant("tenant-b");
+    second.setNetworkId("tenant-a");
+    Tenant first = activeTenant("tenant-a");
+    first.setName("Centro");
+    when(tenantRepository.findById("tenant-b")).thenReturn(Optional.of(second));
+    when(tenantRepository.findNetwork("tenant-a")).thenReturn(List.of(first, second));
+    when(userRepository.existsByUsernameAndTenantId("pedro@email.com", "tenant-b"))
+        .thenReturn(false);
+    when(userRepository.existsByUsernameAndTenantId("pedro@email.com", "tenant-a"))
+        .thenReturn(true);
+
+    BusinessException error =
+        assertThrows(
+            BusinessException.class,
+            () ->
+                useCase.createUser(
+                    "Pedro",
+                    "pedro@email.com",
+                    "password123",
+                    Role.OPERATOR,
+                    "tenant-b",
+                    Role.TENANT_ADMIN));
+
+    assertTrue(error.getMessage().contains("Centro"));
+    verifyNoInteractions(authentication);
   }
 
   private User user(String id, Role role, String tenantId) {

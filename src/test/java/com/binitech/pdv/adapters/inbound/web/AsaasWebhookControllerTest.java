@@ -20,6 +20,7 @@ import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.utils.enums.SubscriptionStatus;
 import com.binitech.pdv.utils.enums.TenantStatus;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -68,7 +69,7 @@ class AsaasWebhookControllerTest {
   @DisplayName("CHECKOUT_PAID ativa a assinatura com o id da assinatura do cliente")
   void checkoutPaid_shouldActivate() {
     when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
-    when(asaasGateway.findActiveSubscriptionId("cus_1")).thenReturn("sub_1");
+    when(asaasGateway.findActiveSubscriptionIds("cus_1")).thenReturn(List.of("sub_1"));
 
     ResponseEntity<Void> response =
         controller()
@@ -77,6 +78,47 @@ class AsaasWebhookControllerTest {
 
     assertEquals(HttpStatus.OK, response.getStatusCode());
     verify(billingUseCase).activateFromCheckoutSession("chk", "sub_1", "cus_1", "t1");
+  }
+
+  private void boundTo(String subscriptionId, String tenantId) {
+    Subscription subscription = new Subscription();
+    subscription.setTenantId(tenantId);
+    when(subscriptionRepository.findByAsaasSubscriptionId(subscriptionId))
+        .thenReturn(Optional.of(subscription));
+  }
+
+  private void payCheckout() {
+    when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
+    controller()
+        .handleWebhook(
+            event("CHECKOUT_PAID", new AsaasCheckout("chk", "cus_1", "t2"), null, null), TOKEN);
+  }
+
+  @Test
+  @DisplayName("Com duas lojas do mesmo cliente, usa a assinatura que ainda não é de nenhuma")
+  void checkoutPaid_shouldIgnoreSubscriptionsOfOtherStores() {
+    when(asaasGateway.findActiveSubscriptionIds("cus_1"))
+        .thenReturn(List.of("sub_loja1", "sub_nova"));
+    boundTo("sub_loja1", "t1");
+
+    payCheckout();
+
+    verify(billingUseCase).activateFromCheckoutSession("chk", "sub_nova", "cus_1", "t2");
+  }
+
+  @Test
+  @DisplayName("Aviso repetido continua com a assinatura da própria loja, nunca com a da outra")
+  void checkoutPaid_shouldNeverBorrowAnotherStoreSubscription() {
+    when(asaasGateway.findActiveSubscriptionIds("cus_1"))
+        .thenReturn(List.of("sub_loja2", "sub_loja1"), List.of("sub_loja1"));
+    boundTo("sub_loja2", "t2");
+    boundTo("sub_loja1", "t1");
+
+    payCheckout();
+    payCheckout();
+
+    verify(billingUseCase).activateFromCheckoutSession("chk", "sub_loja2", "cus_1", "t2");
+    verify(billingUseCase).activateFromCheckoutSession("chk", null, "cus_1", "t2");
   }
 
   @Test

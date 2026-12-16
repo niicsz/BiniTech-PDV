@@ -91,6 +91,14 @@ public class AuthUseCaseImpl implements AuthUseCasePort {
       throw new BusinessException("Usuário já existe com o username: " + username);
     }
     validateOperatorLimit(role, resolvedTenantId);
+    if (resolvedTenantId != null) {
+      tenantRepository
+          .findById(resolvedTenantId)
+          .ifPresent(
+              tenant ->
+                  StoreNetworkUsers.requireAvailable(
+                      tenantRepository, userRepository, tenant, username));
+    }
 
     User user = new User();
     user.setUsername(username);

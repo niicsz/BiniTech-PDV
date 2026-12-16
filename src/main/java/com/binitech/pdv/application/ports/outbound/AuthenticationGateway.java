@@ -30,6 +30,10 @@ public interface AuthenticationGateway {
   void provision(
       String identityId, String username, String password, String tenantId, String recoveryEmail);
 
+  void link(String identityId, String ownerIdentityId, String tenantId);
+
+  AuthResult switchIdentity(String accessToken, String identityId);
+
   void changePassword(String identityId, String currentPassword, String newPassword);
 
   void revokeSessions(String identityId);
