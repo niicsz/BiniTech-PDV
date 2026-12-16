@@ -16,6 +16,7 @@ import com.binitech.pdv.application.ports.inbound.ProductImportIntegrationUseCas
 import com.binitech.pdv.application.ports.inbound.ProductUseCasePort;
 import com.binitech.pdv.application.ports.inbound.PromotionUseCasePort;
 import com.binitech.pdv.application.ports.inbound.SaleUseCasePort;
+import com.binitech.pdv.application.ports.inbound.SalesResultUseCasePort;
 import com.binitech.pdv.application.ports.inbound.TenantUseCasePort;
 import com.binitech.pdv.application.ports.inbound.TrialNurtureUseCasePort;
 import com.binitech.pdv.application.ports.inbound.UserManagementUseCasePort;
@@ -61,6 +62,7 @@ import com.binitech.pdv.application.usecases.PromotionUseCaseImpl;
 import com.binitech.pdv.application.usecases.SaleApprovalGuard;
 import com.binitech.pdv.application.usecases.SaleFiscalPublisher;
 import com.binitech.pdv.application.usecases.SaleUseCaseImpl;
+import com.binitech.pdv.application.usecases.SalesResultUseCaseImpl;
 import com.binitech.pdv.application.usecases.TenantUseCaseImpl;
 import com.binitech.pdv.application.usecases.TrialNurtureUseCaseImpl;
 import com.binitech.pdv.application.usecases.UserManagementUseCaseImpl;
@@ -130,6 +132,13 @@ public class BeanConfig {
             preSaleRepositoryPort,
             promotionRepositoryPort,
             new SaleApprovalGuard(approvalRepositoryPort, Clock.systemUTC())));
+  }
+
+  @Bean
+  public SalesResultUseCasePort salesResultUseCasePort(
+      SaleRepositoryPort saleRepositoryPort,
+      @Value("${app.business-time-zone:America/Sao_Paulo}") String businessTimeZone) {
+    return new SalesResultUseCaseImpl(saleRepositoryPort, ZoneId.of(businessTimeZone));
   }
 
   @Bean
