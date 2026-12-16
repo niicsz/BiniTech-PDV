@@ -25,6 +25,8 @@ tags:
     description: Abertura, sangria, suprimento e fechamento de caixa
   - name: Pix
     description: Pix integrado com QR dinâmico e baixa automática
+  - name: Reports
+    description: Resultado do período e curva ABC dos produtos
   - name: Approvals
     description: Liberação do gerente com PIN para desconto e cancelamento no caixa
   - name: Promotions
@@ -1311,6 +1313,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorDTO'
 
+  /api/reports/sales-result:
+    get:
+      tags: [Reports]
+      summary: Demonstrativo do período até o lucro bruto e curva ABC dos produtos (administrador)
+      operationId: getSalesResult
+      parameters:
+        - name: startDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: endDate
+          in: query
+          required: true
+          description: No máximo 31 dias contando a data inicial
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Resultado do período
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesResultDTO'
+        '400':
+          description: Período inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/approvals:
     get:
       tags: [Approvals]
@@ -2573,6 +2610,74 @@ components:
         action: { type: string, enum: [CREATED, UPDATED, IGNORED, ERROR] }
         productId: { type: string }
         error: { type: string }
+
+    AbcClassDTO:
+      type: string
+      enum: [A, B, C]
+
+    SalesResultDTO:
+      type: object
+      properties:
+        statement:
+          $ref: '#/components/schemas/IncomeStatementDTO'
+        products:
+          type: array
+          description: Produtos vendidos no período, do maior faturamento para o menor
+          items:
+            $ref: '#/components/schemas/ProductResultDTO'
+
+    IncomeStatementDTO:
+      type: object
+      properties:
+        salesCount: { type: integer }
+        grossSales:
+          type: number
+          format: double
+          description: Vendas pelo preço normal, antes de promoção e desconto
+        promotions: { type: number, format: double }
+        discounts: { type: number, format: double }
+        surcharges: { type: number, format: double }
+        returns: { type: number, format: double }
+        netRevenue: { type: number, format: double }
+        costOfGoods:
+          type: number
+          format: double
+          description: Custo dos produtos que ficaram com o cliente
+        returnLosses:
+          type: number
+          format: double
+          description: Custo dos produtos devolvidos que não voltaram ao estoque
+        grossProfit:
+          type: number
+          format: double
+          description: Receita líquida menos custo e perdas, antes de despesas e impostos
+        openCredit:
+          type: number
+          format: double
+          description: Parte das vendas do período que ainda está no fiado
+        revenueWithoutCost:
+          type: number
+          format: double
+          description: Receita de produtos vendidos sem custo cadastrado
+
+    ProductResultDTO:
+      type: object
+      properties:
+        productId: { type: string }
+        description: { type: string }
+        unit:
+          $ref: '#/components/schemas/ProductUnitDTO'
+        quantity: { type: number }
+        revenue: { type: number, format: double }
+        cost: { type: number, format: double }
+        profit: { type: number, format: double }
+        withoutCost:
+          type: boolean
+          description: Teve venda sem custo cadastrado, então o lucro está maior que o real
+        revenueClass:
+          $ref: '#/components/schemas/AbcClassDTO'
+        profitClass:
+          $ref: '#/components/schemas/AbcClassDTO'
 
     ApprovalActionDTO:
       type: string
