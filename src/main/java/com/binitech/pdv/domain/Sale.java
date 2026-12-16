@@ -51,6 +51,11 @@ public class Sale {
   private boolean paymentConfirmed;
   private String clientSaleId;
   private boolean offline;
+  private String approvalId;
+  private String approvedBy;
+  private String reviewReason;
+  private String reviewedBy;
+  private Instant reviewedAt;
 
   public Sale() {
     this.items = new ArrayList<>();
@@ -545,6 +550,46 @@ public class Sale {
 
   public void setPromotionDiscount(double promotionDiscount) {
     this.promotionDiscount = promotionDiscount;
+  }
+
+  public String getApprovalId() {
+    return approvalId;
+  }
+
+  public void setApprovalId(String approvalId) {
+    this.approvalId = approvalId;
+  }
+
+  public String getApprovedBy() {
+    return approvedBy;
+  }
+
+  public void setApprovedBy(String approvedBy) {
+    this.approvedBy = approvedBy;
+  }
+
+  public String getReviewReason() {
+    return reviewReason;
+  }
+
+  public void setReviewReason(String reviewReason) {
+    this.reviewReason = reviewReason;
+  }
+
+  public String getReviewedBy() {
+    return reviewedBy;
+  }
+
+  public void setReviewedBy(String reviewedBy) {
+    this.reviewedBy = reviewedBy;
+  }
+
+  public Instant getReviewedAt() {
+    return reviewedAt;
+  }
+
+  public void setReviewedAt(Instant reviewedAt) {
+    this.reviewedAt = reviewedAt;
   }
 
   public Instant getPricedAt() {

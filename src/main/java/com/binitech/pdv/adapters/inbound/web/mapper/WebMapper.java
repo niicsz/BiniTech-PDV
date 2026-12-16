@@ -6,9 +6,11 @@ import com.binitech.pdv.domain.*;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.RefundMethod;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +53,10 @@ public interface WebMapper {
   @Mapping(target = "agreedPrices", ignore = true)
   @Mapping(target = "promotionDiscount", ignore = true)
   @Mapping(target = "pricedAt", ignore = true)
+  @Mapping(target = "approvedBy", ignore = true)
+  @Mapping(target = "reviewReason", ignore = true)
+  @Mapping(target = "reviewedBy", ignore = true)
+  @Mapping(target = "reviewedAt", ignore = true)
   Sale toDomain(CreateSaleDTO dto);
 
   @Mapping(target = "productDescription", ignore = true)
@@ -102,6 +108,10 @@ public interface WebMapper {
       dto.setMethod(PaymentMethodEnum.fromValue(payment.getMethod().name()));
     }
     return dto;
+  }
+
+  default OffsetDateTime map(Instant instant) {
+    return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
   }
 
   default OffsetDateTime map(LocalDateTime localDateTime) {

@@ -72,6 +72,22 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
   }
 
   @Override
+  public boolean markReviewed(String id, String tenantId, String reviewedBy, Instant reviewedAt) {
+    Query query =
+        Query.query(
+            Criteria.where("_id")
+                .is(id)
+                .and("tenantId")
+                .is(tenantId)
+                .and("reviewReason")
+                .ne(null)
+                .and("reviewedAt")
+                .is(null));
+    Update update = Update.update("reviewedBy", reviewedBy).set("reviewedAt", reviewedAt);
+    return mongo.updateFirst(query, update, SaleDocument.class).getModifiedCount() == 1;
+  }
+
+  @Override
   public boolean appendReturn(Sale sale, int expectedReturnsVersion) {
     Criteria version =
         expectedReturnsVersion == 0

@@ -40,7 +40,8 @@ public class SaleController implements SalesApi {
     log.debug("Criando venda com {} item(ns)", itemCount);
     Sale sale = webMapper.toDomain(createSaleDTO);
     Sale created =
-        saleUseCase.createSale(sale, userProvider.getUserId(), userProvider.getTenantId());
+        saleUseCase.createSale(
+            sale, userProvider.getUserId(), userProvider.getTenantId(), userProvider.getUserRole());
     log.debug(
         "Venda criada com sucesso: id={} total={}",
         LogSanitizer.maskId(created.getId()),
@@ -113,6 +114,17 @@ public class SaleController implements SalesApi {
             userProvider.getTenantId(),
             userProvider.getUserRole());
     return ResponseEntity.status(HttpStatus.CREATED).body(webMapper.toDto(updated));
+  }
+
+  @Override
+  public ResponseEntity<SaleDTO> reviewSale(String id) {
+    return ResponseEntity.ok(
+        webMapper.toDto(
+            saleUseCase.reviewSale(
+                id,
+                userProvider.getTenantId(),
+                userProvider.getUsername(),
+                userProvider.getUserRole())));
   }
 
   @Override

@@ -115,6 +115,8 @@ public class PixChargeRepositoryAdapter implements PixChargeRepositoryPort {
         .surcharge(sale.getSurcharge())
         .skipStockValidation(sale.isSkipStockValidation())
         .preSaleId(sale.getPreSaleId())
+        .approvalId(sale.getApprovalId())
+        .approvedBy(sale.getApprovedBy())
         .build();
   }
 
@@ -171,6 +173,8 @@ public class PixChargeRepositoryAdapter implements PixChargeRepositoryPort {
     sale.setSurcharge(request.getSurcharge());
     sale.setSkipStockValidation(request.isSkipStockValidation());
     sale.setPreSaleId(request.getPreSaleId());
+    sale.setApprovalId(request.getApprovalId());
+    sale.setApprovedBy(request.getApprovedBy());
     return sale;
   }
 }

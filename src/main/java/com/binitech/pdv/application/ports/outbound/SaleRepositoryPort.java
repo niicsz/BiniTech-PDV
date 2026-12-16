@@ -10,6 +10,8 @@ public interface SaleRepositoryPort {
 
   Sale save(Sale sale);
 
+  boolean markReviewed(String id, String tenantId, String reviewedBy, Instant reviewedAt);
+
   boolean appendReturn(Sale sale, int expectedReturnsVersion);
 
   List<Sale> findFiscalPending(int limit);

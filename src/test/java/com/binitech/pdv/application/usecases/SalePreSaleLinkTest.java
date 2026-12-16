@@ -204,7 +204,7 @@ class SalePreSaleLinkTest {
 
     Sale request = saleRequest("c1");
 
-    assertThatThrownBy(() -> useCase.previewSale(request, "t1"))
+    assertThatThrownBy(() -> useCase.authorizeSale(request, "u1", "t1", null))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("cancelada");
   }

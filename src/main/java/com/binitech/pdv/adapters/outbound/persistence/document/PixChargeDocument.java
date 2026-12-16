@@ -51,6 +51,8 @@ public class PixChargeDocument {
     private double surcharge;
     private boolean skipStockValidation;
     private String preSaleId;
+    private String approvalId;
+    private String approvedBy;
   }
 
   @Data

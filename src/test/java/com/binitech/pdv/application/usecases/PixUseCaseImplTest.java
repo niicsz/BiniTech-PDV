@@ -184,8 +184,46 @@ class PixUseCaseImplTest {
     assertThat(charge.getQrCode()).isEqualTo("000201pix");
     assertThat(charge.getSaleRequest().getPayments()).hasSize(2);
     assertThat(charge.getSaleRequest().getDiscount()).isEqualTo(1.5);
-    verify(sales).previewSale(any(), eq("t1"));
+    verify(sales).authorizeSale(any(), eq("u1"), eq("t1"), any());
     verify(sales, never()).createSale(any(), anyString(), anyString());
+  }
+
+  @Test
+  @DisplayName("A liberação do gerente fica na cobrança e vai para a venda quando o Pix cai")
+  void keepsManagerApproval() {
+    when(settings.findByTenantId("t1")).thenReturn(Optional.of(ACTIVE));
+    when(gateway.createCharge(anyString(), any()))
+        .thenReturn(new PixGatewayPort.CreatedCharge("998877", "000201pix", "iVBOR"));
+    when(charges.insert(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(sales.authorizeSale(any(), anyString(), anyString(), any()))
+        .thenAnswer(
+            inv -> {
+              Sale authorized = inv.getArgument(0);
+              authorized.setApprovedBy("Gabi");
+              return authorized;
+            });
+    Sale request = request(18.5, 0);
+    request.setApprovalId("a1");
+
+    PixCharge charge = useCase.createCharge(OPERATOR, request);
+
+    assertThat(charge.getSaleRequest().getApprovalId()).isEqualTo("a1");
+    assertThat(charge.getSaleRequest().getApprovedBy()).isEqualTo("Gabi");
+    verify(sales, never()).releaseApproval(any(), anyString());
+  }
+
+  @Test
+  @DisplayName("Se o QR do Pix não for gerado, a liberação do gerente volta a valer")
+  void releasesApprovalWhenGatewayFails() {
+    when(settings.findByTenantId("t1")).thenReturn(Optional.of(ACTIVE));
+    when(gateway.createCharge(anyString(), any()))
+        .thenThrow(new BusinessException("Mercado Pago fora do ar"));
+    Sale request = request(18.5, 0);
+
+    assertThatThrownBy(() -> useCase.createCharge(OPERATOR, request))
+        .isInstanceOf(BusinessException.class);
+
+    verify(sales).releaseApproval(any(), eq("t1"));
   }
 
   @Test
@@ -406,7 +444,7 @@ class PixUseCaseImplTest {
     assertThat(charge.getAmount()).isEqualTo(33.0);
     assertThat(charge.getSaleRequest()).isNull();
     assertThat(charge.getQrCode()).isEqualTo("000201");
-    verify(sales, never()).previewSale(any(), anyString());
+    verify(sales, never()).authorizeSale(any(), anyString(), anyString(), any());
   }
 
   @Test
