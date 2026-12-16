@@ -55,7 +55,13 @@ class SalePromotionTest {
   @BeforeEach
   void setUp() {
     useCase =
-        new SaleUseCaseImpl(saleRepository, productRepository, ZONE, null, null, null, promotions);
+        new SaleUseCaseImpl(
+            saleRepository,
+            productRepository,
+            ZONE,
+            null,
+            null,
+            new SaleUseCaseImpl.Extras(null, promotions, null));
     lenient().when(productRepository.findById("p1")).thenReturn(Optional.of(product("p1", 5.0)));
     lenient().when(productRepository.findById("p2")).thenReturn(Optional.of(product("p2", 10.0)));
     lenient()

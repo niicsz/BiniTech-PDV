@@ -1,5 +1,6 @@
 package com.binitech.pdv.adapters.outbound.persistence.document;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -58,4 +59,9 @@ public class SaleDocument {
   private String preSaleId;
   private String clientSaleId;
   private boolean offline;
+  private String approvalId;
+  private String approvedBy;
+  private String reviewReason;
+  private String reviewedBy;
+  private Instant reviewedAt;
 }

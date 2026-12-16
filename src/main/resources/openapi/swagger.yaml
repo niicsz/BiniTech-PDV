@@ -25,6 +25,8 @@ tags:
     description: Abertura, sangria, suprimento e fechamento de caixa
   - name: Pix
     description: Pix integrado com QR dinâmico e baixa automática
+  - name: Approvals
+    description: Liberação do gerente com PIN para desconto e cancelamento no caixa
   - name: Promotions
     description: Promoções programadas aplicadas sozinhas no caixa e no cardápio online
   - name: PublicDelivery
@@ -726,6 +728,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorDTO'
 
+  /api/sales/{id}/review:
+    post:
+      tags: [Sales]
+      summary: Marcar como conferida uma venda que ficou para o administrador conferir
+      operationId: reviewSale
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+      responses:
+        '200':
+          description: Venda conferida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaleDTO'
+        '400':
+          description: Venda não está esperando conferência
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Venda não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/sales/debtors:
     get:
       tags: [Sales]
@@ -1268,6 +1306,165 @@ paths:
                 $ref: '#/components/schemas/ErrorDTO'
         '404':
           description: Cupom não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
+  /api/approvals:
+    get:
+      tags: [Approvals]
+      summary: Histórico de liberações do caixa (administrador)
+      operationId: listApprovals
+      parameters:
+        - name: startDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: endDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Liberações mais recentes primeiro
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApprovalDTO'
+        '400':
+          description: Período inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+    post:
+      tags: [Approvals]
+      summary: Pedir a liberação do gerente com o PIN
+      operationId: requestApproval
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestApprovalDTO'
+      responses:
+        '201':
+          description: Liberado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalDTO'
+        '400':
+          description: PIN incorreto ou pedido inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '429':
+          description: PIN bloqueado por tentativas erradas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
+  /api/approvals/settings:
+    get:
+      tags: [Approvals]
+      summary: Regras de liberação da loja e gerentes com PIN
+      operationId: getApprovalSettings
+      responses:
+        '200':
+          description: Regras atuais
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalSettingsDTO'
+    put:
+      tags: [Approvals]
+      summary: Alterar as regras de liberação (administrador)
+      operationId: updateApprovalSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateApprovalSettingsDTO'
+      responses:
+        '200':
+          description: Regras salvas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalSettingsDTO'
+        '400':
+          description: Regras inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
+  /api/approvals/pin:
+    put:
+      tags: [Approvals]
+      summary: Salvar o próprio PIN de gerente (administrador)
+      operationId: saveManagerPin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveManagerPinDTO'
+      responses:
+        '204':
+          description: PIN salvo
+        '400':
+          description: PIN inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
+  /api/approvals/offline-removals:
+    post:
+      tags: [Approvals]
+      summary: Registrar itens retirados do carrinho sem internet
+      operationId: registerOfflineRemovals
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items:
+                $ref: '#/components/schemas/OfflineRemovalDTO'
+      responses:
+        '204':
+          description: Registrado
+        '400':
+          description: Registro inválido
           content:
             application/json:
               schema:
@@ -2010,6 +2207,17 @@ components:
         totalAmount:
           type: number
           format: double
+        approvedBy:
+          type: string
+          description: Gerente que liberou o desconto
+        reviewReason:
+          type: string
+          description: Por que a venda ficou para o administrador conferir
+        reviewedBy:
+          type: string
+        reviewedAt:
+          type: string
+          format: date-time
         promotionDiscount:
           type: number
           format: double
@@ -2212,6 +2420,10 @@ components:
           type: string
           maxLength: 64
           description: Comanda paga por esta venda (opcional)
+        approvalId:
+          type: string
+          maxLength: 64
+          description: Liberação do gerente para desconto acima do limite da loja
         clientSaleId:
           type: string
           pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
@@ -2361,6 +2573,88 @@ components:
         action: { type: string, enum: [CREATED, UPDATED, IGNORED, ERROR] }
         productId: { type: string }
         error: { type: string }
+
+    ApprovalActionDTO:
+      type: string
+      enum: [DISCOUNT, REMOVE_ITEM, CLEAR_CART]
+
+    ApprovalManagerDTO:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+
+    ApprovalSettingsDTO:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        discountLimitPercent: { type: integer }
+        guardRemoval: { type: boolean }
+        reviewOffline: { type: boolean }
+        ownPin:
+          type: boolean
+          description: O usuário autenticado já tem PIN
+        managers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApprovalManagerDTO'
+
+    UpdateApprovalSettingsDTO:
+      type: object
+      required: [enabled, discountLimitPercent, guardRemoval, reviewOffline]
+      properties:
+        enabled: { type: boolean }
+        discountLimitPercent: { type: integer, minimum: 0, maximum: 100 }
+        guardRemoval: { type: boolean }
+        reviewOffline: { type: boolean }
+
+    SaveManagerPinDTO:
+      type: object
+      required: [pin]
+      properties:
+        pin: { type: string, pattern: '^[0-9]{6}$' }
+
+    RequestApprovalDTO:
+      type: object
+      required: [action, managerId, pin]
+      properties:
+        action:
+          $ref: '#/components/schemas/ApprovalActionDTO'
+        managerId: { type: string, maxLength: 64 }
+        pin: { type: string, pattern: '^[0-9]{6}$' }
+        total: { type: number, format: double, minimum: 0, maximum: 100000000 }
+        discount: { type: number, format: double, minimum: 0, maximum: 100000000 }
+        description: { type: string, maxLength: 300 }
+
+    OfflineRemovalDTO:
+      type: object
+      required: [id, action, at]
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        action:
+          $ref: '#/components/schemas/ApprovalActionDTO'
+        description: { type: string, maxLength: 300 }
+        at: { type: string, format: date-time }
+
+    ApprovalDTO:
+      type: object
+      properties:
+        id: { type: string }
+        action:
+          $ref: '#/components/schemas/ApprovalActionDTO'
+        operatorName: { type: string }
+        managerName:
+          type: string
+          description: Vazio quando o item foi retirado sem internet, sem liberação
+        total: { type: number, format: double }
+        discount: { type: number, format: double }
+        description: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        usedAt: { type: string, format: date-time }
+        saleId: { type: string }
 
     PromotionKindDTO:
       type: string

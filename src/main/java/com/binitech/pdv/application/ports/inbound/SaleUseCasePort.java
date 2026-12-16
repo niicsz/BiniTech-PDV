@@ -11,7 +11,13 @@ public interface SaleUseCasePort {
 
   Sale createSale(Sale sale, String userId, String tenantId);
 
-  Sale previewSale(Sale sale, String tenantId);
+  Sale createSale(Sale sale, String userId, String tenantId, Role role);
+
+  Sale authorizeSale(Sale sale, String userId, String tenantId, Role role);
+
+  void releaseApproval(Sale sale, String tenantId);
+
+  Sale reviewSale(String id, String tenantId, String reviewer, Role role);
 
   Sale findById(String id, String tenantId);
 

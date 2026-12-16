@@ -128,7 +128,7 @@ public class PixUseCaseImpl implements PixUseCasePort {
       throw new BusinessException("Informe o valor a receber por Pix.");
     }
     Sale request = copyRequest(saleRequest);
-    saleUseCase.previewSale(copyRequest(saleRequest), operator.tenantId());
+    saleUseCase.authorizeSale(request, operator.userId(), operator.tenantId(), operator.role());
 
     LocalDateTime createdAt = now();
     PixCharge charge = new PixCharge();
@@ -141,7 +141,12 @@ public class PixUseCaseImpl implements PixUseCasePort {
     charge.setExpiresAt(createdAt.plus(options.expiration()));
     charge.setSaleRequest(request);
 
-    return register(charge, settings, "Compra no caixa");
+    try {
+      return register(charge, settings, "Compra no caixa");
+    } catch (RuntimeException e) {
+      saleUseCase.releaseApproval(request, operator.tenantId());
+      throw e;
+    }
   }
 
   private PixCharge register(PixCharge charge, PixSettings settings, String description) {
@@ -471,6 +476,8 @@ public class PixUseCaseImpl implements PixUseCasePort {
     copy.setSurcharge(source.getSurcharge());
     copy.setSkipStockValidation(source.isSkipStockValidation());
     copy.setPreSaleId(source.getPreSaleId());
+    copy.setApprovalId(source.getApprovalId());
+    copy.setApprovedBy(source.getApprovedBy());
     return copy;
   }
 

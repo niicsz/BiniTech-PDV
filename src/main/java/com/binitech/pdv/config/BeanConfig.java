@@ -3,6 +3,7 @@ package com.binitech.pdv.config;
 import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataProductRepository;
 import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataUserRepository;
 import com.binitech.pdv.application.ports.inbound.AccessLogUseCasePort;
+import com.binitech.pdv.application.ports.inbound.ApprovalUseCasePort;
 import com.binitech.pdv.application.ports.inbound.AuthUseCasePort;
 import com.binitech.pdv.application.ports.inbound.BillingUseCasePort;
 import com.binitech.pdv.application.ports.inbound.CashSessionUseCasePort;
@@ -20,6 +21,7 @@ import com.binitech.pdv.application.ports.inbound.TrialNurtureUseCasePort;
 import com.binitech.pdv.application.ports.inbound.UserManagementUseCasePort;
 import com.binitech.pdv.application.ports.outbound.AccessLogRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.AdConversionsPort;
+import com.binitech.pdv.application.ports.outbound.ApprovalRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.AuthenticationGateway;
 import com.binitech.pdv.application.ports.outbound.CashSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort;
@@ -28,6 +30,7 @@ import com.binitech.pdv.application.ports.outbound.DeliveryOrderRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryStoreRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.EmailServicePort;
 import com.binitech.pdv.application.ports.outbound.InvoiceRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.PinHashPort;
 import com.binitech.pdv.application.ports.outbound.PixChargeRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.PixGatewayPort;
 import com.binitech.pdv.application.ports.outbound.PixSettingsRepositoryPort;
@@ -43,6 +46,7 @@ import com.binitech.pdv.application.ports.outbound.TenantDataPurgePort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.application.usecases.AccessLogUseCaseImpl;
+import com.binitech.pdv.application.usecases.ApprovalUseCaseImpl;
 import com.binitech.pdv.application.usecases.AuthUseCaseImpl;
 import com.binitech.pdv.application.usecases.BillingUseCaseImpl;
 import com.binitech.pdv.application.usecases.CashSessionUseCaseImpl;
@@ -54,6 +58,7 @@ import com.binitech.pdv.application.usecases.PreSaleUseCaseImpl;
 import com.binitech.pdv.application.usecases.ProductImportIntegrationUseCase;
 import com.binitech.pdv.application.usecases.ProductUseCaseImpl;
 import com.binitech.pdv.application.usecases.PromotionUseCaseImpl;
+import com.binitech.pdv.application.usecases.SaleApprovalGuard;
 import com.binitech.pdv.application.usecases.SaleFiscalPublisher;
 import com.binitech.pdv.application.usecases.SaleUseCaseImpl;
 import com.binitech.pdv.application.usecases.TenantUseCaseImpl;
@@ -112,7 +117,8 @@ public class BeanConfig {
       SaleFiscalPublisher saleFiscalPublisher,
       CashSessionRepositoryPort cashSessionRepositoryPort,
       PreSaleRepositoryPort preSaleRepositoryPort,
-      PromotionRepositoryPort promotionRepositoryPort) {
+      PromotionRepositoryPort promotionRepositoryPort,
+      ApprovalRepositoryPort approvalRepositoryPort) {
     log.info("Configurando SaleUseCasePort");
     return new SaleUseCaseImpl(
         saleRepositoryPort,
@@ -120,8 +126,24 @@ public class BeanConfig {
         ZoneId.of(businessTimeZone),
         saleFiscalPublisher,
         cashSessionRepositoryPort,
-        preSaleRepositoryPort,
-        promotionRepositoryPort);
+        new SaleUseCaseImpl.Extras(
+            preSaleRepositoryPort,
+            promotionRepositoryPort,
+            new SaleApprovalGuard(approvalRepositoryPort, Clock.systemUTC())));
+  }
+
+  @Bean
+  public ApprovalUseCasePort approvalUseCasePort(
+      ApprovalRepositoryPort approvalRepositoryPort,
+      UserRepositoryPort userRepositoryPort,
+      PinHashPort pinHashPort,
+      @Value("${app.business-time-zone:America/Sao_Paulo}") String businessTimeZone) {
+    return new ApprovalUseCaseImpl(
+        approvalRepositoryPort,
+        userRepositoryPort,
+        pinHashPort,
+        ZoneId.of(businessTimeZone),
+        Clock.systemUTC());
   }
 
   @Bean

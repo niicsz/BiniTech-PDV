@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,6 +61,16 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
   private final CashSessionRepositoryPort cashSessions;
   private final PreSaleRepositoryPort preSales;
   private final PromotionRepositoryPort promotions;
+  private final SaleApprovalGuard approvals;
+
+  public record Extras(
+      PreSaleRepositoryPort preSales,
+      PromotionRepositoryPort promotions,
+      SaleApprovalGuard approvals) {}
+
+  private record Authorization(Consumer<Sale> grant, Consumer<Sale> revoke) {
+    private static final Authorization TRUSTED = new Authorization(sale -> {}, sale -> {});
+  }
 
   public SaleUseCaseImpl(
       SaleRepositoryPort saleRepository,
@@ -82,7 +93,13 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       ZoneId businessZone,
       SaleFiscalPublisher fiscalPublisher,
       CashSessionRepositoryPort cashSessions) {
-    this(saleRepository, productRepository, businessZone, fiscalPublisher, cashSessions, null);
+    this(
+        saleRepository,
+        productRepository,
+        businessZone,
+        fiscalPublisher,
+        cashSessions,
+        new Extras(null, null, null));
   }
 
   public SaleUseCaseImpl(
@@ -98,8 +115,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
         businessZone,
         fiscalPublisher,
         cashSessions,
-        preSales,
-        null);
+        new Extras(preSales, null, null));
   }
 
   public SaleUseCaseImpl(
@@ -108,19 +124,70 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       ZoneId businessZone,
       SaleFiscalPublisher fiscalPublisher,
       CashSessionRepositoryPort cashSessions,
-      PreSaleRepositoryPort preSales,
-      PromotionRepositoryPort promotions) {
+      Extras extras) {
     this.saleRepository = saleRepository;
     this.productRepository = productRepository;
     this.businessZone = businessZone;
     this.fiscalPublisher = fiscalPublisher;
     this.cashSessions = cashSessions;
-    this.preSales = preSales;
-    this.promotions = promotions;
+    this.preSales = extras.preSales();
+    this.promotions = extras.promotions();
+    this.approvals = extras.approvals();
   }
 
   @Override
   public Sale createSale(Sale sale, String userId, String tenantId) {
+    return register(sale, userId, tenantId, Authorization.TRUSTED);
+  }
+
+  @Override
+  public Sale createSale(Sale sale, String userId, String tenantId, Role role) {
+    return register(sale, userId, tenantId, operatorAuthorization(userId, tenantId, role));
+  }
+
+  private Authorization operatorAuthorization(String userId, String tenantId, Role role) {
+    if (approvals == null) {
+      return Authorization.TRUSTED;
+    }
+    return new Authorization(
+        sale -> {
+          if (sale.isOffline()) {
+            approvals.reviewOffline(
+                sale, () -> expectedTotal(sale, tenantId), userId, tenantId, role);
+          } else {
+            approvals.authorizeDiscount(sale, userId, tenantId, role);
+          }
+        },
+        sale -> approvals.release(sale, tenantId));
+  }
+
+  private double expectedTotal(Sale sale, String tenantId) {
+    PromotionPricing pricing =
+        promotions == null
+            ? PromotionPricing.NONE
+            : PromotionPricing.at(
+                promotions.findByTenantId(tenantId),
+                sale.getTimestamp().atZone(ZoneId.systemDefault()).toInstant(),
+                businessZone);
+    return Money.sum(
+        sale.getItems().stream()
+            .map(
+                item -> {
+                  double regular = Money.multiply(item.getRegularPrice(), item.getQuantity());
+                  double saving =
+                      pricing
+                          .best(
+                              item.getProductId(),
+                              item.getRegularPrice(),
+                              item.getQuantity(),
+                              item.getUnit())
+                          .map(PromotionPricing.Applied::saving)
+                          .orElse(0.0);
+                  return Money.round(regular - saving);
+                }));
+  }
+
+  private Sale register(Sale sale, String userId, String tenantId, Authorization authorization) {
     if (log.isDebugEnabled()) {
       log.debug(
           "Criando venda com {} item(ns) para tenantId={}",
@@ -147,6 +214,28 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     sale.setFiscalPending(fiscalPublisher != null && !sale.isOffline());
     sale.setCashSessionId(openCashSessionId(tenantId, userId));
 
+    authorization.grant().accept(sale);
+    Sale saved;
+    try {
+      saved = persist(sale, productsById, tenantId);
+    } catch (RuntimeException e) {
+      authorization.revoke().accept(sale);
+      return findByClientSaleId(sale, tenantId).orElseThrow(() -> e);
+    }
+    if (approvals != null) {
+      approvals.attach(saved, tenantId);
+    }
+    publishToFiscal(saved, productsById);
+    if (log.isDebugEnabled()) {
+      log.debug(
+          "Venda criada com sucesso: id={} total={}",
+          LogSanitizer.maskId(saved.getId()),
+          saved.getTotalAmount());
+    }
+    return saved;
+  }
+
+  private Sale persist(Sale sale, Map<String, Product> productsById, String tenantId) {
     String preSaleId = claimPreSale(sale, tenantId);
     Map<String, BigDecimal> reserved;
     try {
@@ -161,29 +250,44 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     } catch (RuntimeException e) {
       releaseStock(reserved, tenantId);
       releasePreSale(preSaleId, tenantId);
-      return findByClientSaleId(sale, tenantId).orElseThrow(() -> e);
+      throw e;
     }
     if (preSaleId != null) {
       preSales.attachSale(preSaleId, tenantId, saved.getId());
-    }
-    publishToFiscal(saved, productsById);
-    if (log.isDebugEnabled()) {
-      log.debug(
-          "Venda criada com sucesso: id={} total={}",
-          LogSanitizer.maskId(saved.getId()),
-          saved.getTotalAmount());
     }
     return saved;
   }
 
   @Override
-  public Sale previewSale(Sale sale, String tenantId) {
+  public void releaseApproval(Sale sale, String tenantId) {
+    if (approvals != null) {
+      approvals.release(sale, tenantId);
+    }
+  }
+
+  @Override
+  public Sale reviewSale(String id, String tenantId, String reviewer, Role role) {
+    if (!isPrivileged(role)) {
+      throw new PermissionDeniedException("Só o administrador da loja confere vendas.");
+    }
+    findOwnedSale(id, tenantId);
+    if (!saleRepository.markReviewed(id, tenantId, reviewer, Instant.now())) {
+      throw new BusinessException("Esta venda não está esperando conferência.");
+    }
+    return findOwnedSale(id, tenantId);
+  }
+
+  @Override
+  public Sale authorizeSale(Sale sale, String userId, String tenantId, Role role) {
     Map<String, Product> productsById = loadProductsForSale(sale.getItems());
     validateAndEnrichItems(sale, productsById, tenantId, pricingFor(sale, tenantId));
     sale.recalculate();
     sale.validate();
     if (hasPreSale(sale)) {
       openPreSale(sale.getPreSaleId(), tenantId);
+    }
+    if (approvals != null) {
+      approvals.authorizeDiscount(sale, userId, tenantId, role);
     }
     return sale;
   }
