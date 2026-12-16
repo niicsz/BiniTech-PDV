@@ -156,6 +156,10 @@ class StoreNetworkUseCaseImplTest {
         name, plan, BillingCycle.YEARLY, copy, new TermsAcceptance("2026-12-01", "10.0.0.1"));
   }
 
+  private <T extends RuntimeException> T refused(Class<T> type, Member member, NewStore store) {
+    return assertThrows(type, () -> useCase.addStore(member, store));
+  }
+
   private static Product product(String barcode) {
     Product product = new Product();
     product.setId("p-" + barcode);
@@ -293,9 +297,7 @@ class StoreNetworkUseCaseImplTest {
     when(products.countActiveByTenantId("t1")).thenReturn(3001L);
 
     BusinessException error =
-        assertThrows(
-            BusinessException.class,
-            () -> useCase.addStore(OWNER_MEMBER, newStore("Bairro", "starter", true)));
+        refused(BusinessException.class, OWNER_MEMBER, newStore("Bairro", "starter", true));
 
     assertTrue(error.getMessage().contains("3001"));
     verify(tenants, never()).save(any());
@@ -304,23 +306,15 @@ class StoreNetworkUseCaseImplTest {
   @Test
   @DisplayName("Nome repetido, operador e terceira loja sem pagar são recusados")
   void refusesInvalidStores() {
-    assertThrows(
-        BusinessException.class,
-        () -> useCase.addStore(OWNER_MEMBER, newStore("centro", "pro", false)));
-    assertThrows(
-        BusinessException.class,
-        () -> useCase.addStore(OWNER_MEMBER, newStore("???", "pro", false)));
+    refused(BusinessException.class, OWNER_MEMBER, newStore("centro", "pro", false));
+    refused(BusinessException.class, OWNER_MEMBER, newStore("???", "pro", false));
     Member operator = new Member("u1", OWNER, "t1", Role.OPERATOR);
-    assertThrows(
-        PermissionDeniedException.class,
-        () -> useCase.addStore(operator, newStore("Bairro", "pro", false)));
+    refused(PermissionDeniedException.class, operator, newStore("Bairro", "pro", false));
 
     store("t2", "Bairro", "starter", TODAY.plusDays(3));
     store("t3", "Praia", "starter", TODAY.minusDays(20));
     BusinessException error =
-        assertThrows(
-            BusinessException.class,
-            () -> useCase.addStore(OWNER_MEMBER, newStore("Serra", "pro", false)));
+        refused(BusinessException.class, OWNER_MEMBER, newStore("Serra", "pro", false));
     assertTrue(error.getMessage().contains("sem assinatura paga"));
     verify(tenants, never()).save(any());
 
@@ -335,9 +329,7 @@ class StoreNetworkUseCaseImplTest {
       store("t" + number, "Loja " + number, "pro", null);
     }
     BusinessException error =
-        assertThrows(
-            BusinessException.class,
-            () -> useCase.addStore(OWNER_MEMBER, newStore("Mais uma", "pro", false)));
+        refused(BusinessException.class, OWNER_MEMBER, newStore("Mais uma", "pro", false));
     assertTrue(error.getMessage().contains("no máximo 20"));
   }
 
@@ -348,9 +340,8 @@ class StoreNetworkUseCaseImplTest {
         .when(authentication)
         .link(anyString(), anyString(), anyString());
 
-    assertThrows(
-        AuthenticationUnavailableException.class,
-        () -> useCase.addStore(OWNER_MEMBER, newStore("Bairro", "pro", false)));
+    refused(
+        AuthenticationUnavailableException.class, OWNER_MEMBER, newStore("Bairro", "pro", false));
 
     assertEquals(List.of(TenantStatus.PENDING_APPROVAL, TenantStatus.REJECTED), savedStatuses);
     verify(users, never()).save(any());
