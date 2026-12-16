@@ -32,4 +32,6 @@ public interface SpringDataProductRepository extends MongoRepository<ProductDocu
   boolean existsByBarcodeAndTenantId(String barcode, String tenantId);
 
   long countByTenantIdAndActiveTrue(String tenantId);
+
+  List<ProductDocument> findAllByTenantIdAndActiveTrue(String tenantId);
 }

@@ -63,6 +63,7 @@ class DataRetentionUseCaseImplTest {
     assertEquals("excluida-t-1", tenant.getSlug());
     assertNull(tenant.getBillingEmail());
     assertNull(tenant.getTermsAcceptedIp());
+    assertNull(tenant.getContactPhone());
     assertEquals(NOW, tenant.getDataPurgedAt());
     assertEquals(TenantStatus.CANCELLED, tenant.getStatus());
   }
@@ -132,6 +133,7 @@ class DataRetentionUseCaseImplTest {
     tenant.setSlug("mercado-" + id);
     tenant.setBillingEmail(id + "@loja.com");
     tenant.setTermsAcceptedIp("200.1.1.1");
+    tenant.setContactPhone("11999990000");
     tenant.setStatus(status);
     tenant.setUpdatedAt(updatedAt);
     return tenant;

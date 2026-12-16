@@ -4,5 +4,9 @@ public enum SubscriptionStatus {
   PENDING,
   ACTIVE,
   PAST_DUE,
-  CANCELLED
+  CANCELLED;
+
+  public boolean keepsAccess() {
+    return this == ACTIVE || this == PAST_DUE;
+  }
 }

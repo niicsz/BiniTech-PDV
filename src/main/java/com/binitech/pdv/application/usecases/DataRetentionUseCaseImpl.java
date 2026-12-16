@@ -77,6 +77,7 @@ public class DataRetentionUseCaseImpl implements DataRetentionUseCasePort {
     tenant.setBillingEmail(null);
     tenant.setBlockReason(null);
     tenant.setTermsAcceptedIp(null);
+    tenant.setContactPhone(null);
     tenant.setDataPurgedAt(now);
     tenant.setUpdatedAt(now);
   }

@@ -36,6 +36,8 @@ public interface ProductRepositoryPort {
 
   long countActiveByTenantId(String tenantId);
 
+  List<Product> findAllActiveByTenantId(String tenantId);
+
   List<Product> findDeliveryCatalog(String tenantId);
 
   boolean decreaseStock(String productId, String tenantId, BigDecimal quantity);

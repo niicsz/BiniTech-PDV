@@ -29,7 +29,6 @@ import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.Role;
 import com.binitech.pdv.utils.enums.TenantStatus;
 import java.time.LocalDate;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,7 +53,7 @@ class SelfSignupTest {
               return t;
             });
     when(users.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
-    when(tenants.findByBillingEmail(anyString())).thenReturn(Optional.empty());
+    when(tenants.existsByBillingEmail(anyString())).thenReturn(false);
   }
 
   private static SelfSignup signup(String mail) {

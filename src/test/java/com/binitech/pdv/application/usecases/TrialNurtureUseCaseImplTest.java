@@ -101,6 +101,21 @@ class TrialNurtureUseCaseImplTest {
   }
 
   @Test
+  @DisplayName("Loja adicionada por quem já é cliente recebe só os avisos do fim do teste")
+  void additionalStoreGetsOnlyTrialEndEmails() {
+    tenant.setNetworkId("t0");
+
+    for (int day = 1; day <= 8; day++) {
+      nurture.sendDueEmails(SIGNUP.plusDays(day));
+    }
+
+    verify(email).sendTrialEmail("dono@loja.com", "Mercado do João", TrialEmail.ENDING);
+    verify(email).sendTrialEmail("dono@loja.com", "Mercado do João", TrialEmail.ENDED);
+    verify(email, never()).sendTrialEmail(anyString(), anyString(), eq(TrialEmail.FIRST_SALE));
+    verify(email, never()).sendTrialEmail(anyString(), anyString(), eq(TrialEmail.FEATURES));
+  }
+
+  @Test
   @DisplayName("Loja que já assinou não recebe e-mails do teste")
   void paidTenantIsSkipped() {
     Subscription subscription = new Subscription();

@@ -51,6 +51,30 @@ class HttpAuthenticationGatewayTest {
   }
 
   @Test
+  void linkAndSwitch_useTheInternalApiWithTheUserToken() {
+    server
+        .expect(requestTo("http://auth:8081/api/internal/identities/link"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(
+            content()
+                .json("{\"identityId\":\"u2\",\"ownerIdentityId\":\"u1\",\"tenantId\":\"t2\"}"))
+        .andRespond(withStatus(HttpStatus.NO_CONTENT));
+    server
+        .expect(requestTo("http://auth:8081/api/internal/identities/switch"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("Authorization", "Bearer token"))
+        .andExpect(content().json("{\"identityId\":\"u2\"}"))
+        .andRespond(
+            withSuccess(
+                "{\"accessToken\":\"access\",\"refreshToken\":\"refresh\",\"username\":\"admin\",\"role\":null,\"tenantId\":\"t2\"}",
+                MediaType.APPLICATION_JSON));
+
+    gateway.link("u2", "u1", "t2");
+    assertEquals("t2", gateway.switchIdentity("token", "u2").tenantId());
+    server.verify();
+  }
+
+  @Test
   void login_withTwoFactorReturnsChallengeAndCompletesWithCode() {
     server
         .expect(requestTo("http://auth:8081/api/auth/login"))

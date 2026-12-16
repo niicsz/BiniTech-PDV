@@ -6,6 +6,7 @@ import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.domain.PlanCatalog;
+import com.binitech.pdv.domain.Subscription;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.TrialEmail;
 import com.binitech.pdv.utils.LogSanitizer;
@@ -102,6 +103,9 @@ public class TrialNurtureUseCaseImpl implements TrialNurtureUseCasePort {
     if (!today.isBefore(trialEnd.minusDays(1))) {
       return sent(tenant, TrialEmail.ENDING) ? Optional.empty() : Optional.of(TrialEmail.ENDING);
     }
+    if (tenant.getNetworkId() != null) {
+      return Optional.empty();
+    }
     if (!sent(tenant, TrialEmail.FIRST_SALE)
         && !today.isBefore(created.plusDays(FIRST_SALE_DAY))
         && !hasSales(tenant)) {
@@ -126,10 +130,8 @@ public class TrialNurtureUseCaseImpl implements TrialNurtureUseCasePort {
   private boolean paid(String tenantId) {
     return subscriptionRepository
         .findByTenantId(tenantId)
-        .map(
-            s ->
-                s.getStatus() == SubscriptionStatus.ACTIVE
-                    || s.getStatus() == SubscriptionStatus.PAST_DUE)
-        .orElse(false);
+        .map(Subscription::getStatus)
+        .filter(SubscriptionStatus::keepsAccess)
+        .isPresent();
   }
 }

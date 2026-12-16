@@ -98,10 +98,26 @@ public class AsaasWebhookController {
       return;
     }
     String customerId = checkout.customer();
-    String subscriptionId =
-        hasText(customerId) ? asaasGateway.findActiveSubscriptionId(customerId) : null;
+    String subscriptionId = subscriptionOf(customerId, checkout.externalReference());
     billingUseCase.activateFromCheckoutSession(
         checkout.id(), subscriptionId, customerId, checkout.externalReference());
+  }
+
+  private String subscriptionOf(String customerId, String tenantId) {
+    if (!hasText(customerId)) {
+      return null;
+    }
+    String ownSubscription = null;
+    for (String id : asaasGateway.findActiveSubscriptionIds(customerId)) {
+      Optional<Subscription> known = subscriptionRepository.findByAsaasSubscriptionId(id);
+      if (known.isEmpty()) {
+        return id;
+      }
+      if (!hasText(tenantId) || tenantId.equals(known.get().getTenantId())) {
+        ownSubscription = id;
+      }
+    }
+    return ownSubscription;
   }
 
   private void handlePaymentReceived(AsaasPayment payment) {

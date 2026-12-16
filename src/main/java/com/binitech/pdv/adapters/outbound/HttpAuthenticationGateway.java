@@ -253,6 +253,30 @@ public class HttpAuthenticationGateway implements AuthenticationGateway {
   }
 
   @Override
+  public void link(String id, String ownerId, String tenantId) {
+    post("/link", Map.of(IDENTITY_ID, id, "ownerIdentityId", ownerId, "tenantId", tenantId));
+  }
+
+  @Override
+  public AuthResult switchIdentity(String accessToken, String identityId) {
+    AuthResult result =
+        invoke(
+            () ->
+                client
+                    .post()
+                    .uri("/api/internal/identities/switch")
+                    .headers(h -> h.setBearerAuth(accessToken))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of(IDENTITY_ID, identityId))
+                    .retrieve()
+                    .body(AuthResult.class));
+    if (sessions != null) {
+      sessions.invalidate(sessionKey(accessToken));
+    }
+    return result;
+  }
+
+  @Override
   public void changePassword(String id, String currentPassword, String newPassword) {
     forgetSessions(identity -> id.equals(identity.userId()));
     post(

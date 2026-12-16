@@ -17,8 +17,7 @@ public class IdentityProvisioningUseCase {
   }
 
   public User provision(User membership, String password) {
-    String key = "pdv:" + membership.getTenantId() + ":" + membership.getUsername();
-    membership.setId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString());
+    membership.setId(identityId(membership));
     authentication.provision(
         membership.getId(),
         membership.getUsername(),
@@ -26,5 +25,16 @@ public class IdentityProvisioningUseCase {
         membership.getTenantId(),
         membership.getEmail());
     return users.save(membership);
+  }
+
+  public User link(User membership, String ownerId) {
+    membership.setId(identityId(membership));
+    authentication.link(membership.getId(), ownerId, membership.getTenantId());
+    return users.save(membership);
+  }
+
+  private static String identityId(User membership) {
+    String key = "pdv:" + membership.getTenantId() + ":" + membership.getUsername();
+    return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
   }
 }

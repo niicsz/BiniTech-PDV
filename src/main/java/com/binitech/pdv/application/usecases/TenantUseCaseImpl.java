@@ -76,10 +76,9 @@ public class TenantUseCaseImpl implements TenantUseCasePort {
     if (DisposableEmail.isDisposable(email)) {
       throw new BusinessException("Use um e-mail de verdade para criar a conta.");
     }
-    if (tenantRepository.findByBillingEmail(email).isPresent()
-        || userRepository.existsByUsername(email)) {
+    if (tenantRepository.existsByBillingEmail(email) || userRepository.existsByUsername(email)) {
       throw new BusinessException(
-          "Já existe uma conta com esse e-mail. Entre ou use Esqueci minha senha.");
+          "Já existe uma conta com esse e-mail. Entre nela para usar ou adicionar outra loja, ou use Esqueci minha senha.");
     }
     Tenant tenant =
         createTenant(signup.name(), signup.slug(), signup.planId(), email, signup.terms());

@@ -4,6 +4,7 @@ import com.binitech.pdv.application.ports.inbound.BillingUseCasePort;
 import com.binitech.pdv.application.ports.inbound.TenantUseCasePort;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.utils.Slugs;
 import com.binitech.pdv.utils.enums.BillingCycle;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.TenantStatus;
@@ -15,7 +16,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import java.text.Normalizer;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -182,13 +182,7 @@ public class TenantController {
   }
 
   private String generateSlug(String name) {
-    String normalized = Normalizer.normalize(name, Normalizer.Form.NFD);
-    String slug =
-        normalized
-            .replaceAll("\\p{M}", "")
-            .toLowerCase()
-            .replaceAll("[^a-z0-9]++", "-")
-            .replaceAll("(?:^-++)|(?:-++$)", "");
+    String slug = Slugs.of(name);
     if (slug.isBlank()) {
       throw new BusinessException("Não foi possível gerar um slug válido para o tenant.");
     }

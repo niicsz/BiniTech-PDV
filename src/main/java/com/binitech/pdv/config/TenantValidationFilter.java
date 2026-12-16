@@ -143,7 +143,7 @@ public class TenantValidationFilter extends OncePerRequestFilter {
     return subscriptionRepository
         .findByTenantId(tenant.getId())
         .map(s -> s.getStatus())
-        .filter(s -> s == SubscriptionStatus.ACTIVE || s == SubscriptionStatus.PAST_DUE)
+        .filter(SubscriptionStatus::keepsAccess)
         .isEmpty();
   }
 }

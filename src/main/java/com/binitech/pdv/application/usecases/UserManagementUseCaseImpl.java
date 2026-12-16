@@ -65,6 +65,7 @@ public class UserManagementUseCaseImpl implements UserManagementUseCasePort {
     if (userRepository.existsByUsernameAndTenantId(normalizedEmail, tenantId)) {
       throw new BusinessException("Já existe um usuário com este e-mail na empresa.");
     }
+    StoreNetworkUsers.requireAvailable(tenantRepository, userRepository, tenant, normalizedEmail);
     validateOperatorLimit(role, tenant);
 
     LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
