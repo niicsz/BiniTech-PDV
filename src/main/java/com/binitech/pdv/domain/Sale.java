@@ -57,6 +57,8 @@ public class Sale {
   private String creditApprovalId;
   private String creditApprovedBy;
   private CreditPayment creditPayment;
+  private List<CreditPayment> creditPayments;
+  private int creditVersion;
   private String reviewReason;
   private String reviewedBy;
   private Instant reviewedAt;
@@ -65,6 +67,7 @@ public class Sale {
     this.items = new ArrayList<>();
     this.payments = new ArrayList<>();
     this.returns = new ArrayList<>();
+    this.creditPayments = new ArrayList<>();
   }
 
   public BigDecimal soldQuantity(String productId) {
@@ -101,7 +104,36 @@ public class Sale {
     if (!hasOpenCrediario() || getStatus() == SaleStatus.RETURNED) {
       return 0;
     }
-    return Math.max(0, Money.of(creditAmount()).subtract(Money.of(returnedAmount)).doubleValue());
+    return Math.max(
+        0,
+        Money.of(creditAmount())
+            .subtract(Money.of(returnedAmount))
+            .subtract(Money.of(creditReceived()))
+            .doubleValue());
+  }
+
+  public List<CreditPayment> creditReceipts() {
+    List<CreditPayment> receipts = new ArrayList<>();
+    if (creditPayment != null) {
+      receipts.add(creditPayment);
+    }
+    receipts.addAll(creditPayments);
+    return receipts;
+  }
+
+  public double creditReceived() {
+    return Money.sum(creditReceipts().stream().map(CreditPayment::amount));
+  }
+
+  public boolean hasCreditRequest(String requestId) {
+    return requestId != null
+        && creditPayments.stream().anyMatch(p -> requestId.equals(p.requestId()));
+  }
+
+  public void addCreditPayment(CreditPayment payment) {
+    creditPayments.add(payment);
+    creditVersion++;
+    paid = getOpenCredit() <= 0;
   }
 
   public SaleReturn registerReturn(
@@ -466,6 +498,23 @@ public class Sale {
 
   public void setCreditPayment(CreditPayment creditPayment) {
     this.creditPayment = creditPayment;
+  }
+
+  public List<CreditPayment> getCreditPayments() {
+    return creditPayments;
+  }
+
+  public void setCreditPayments(List<CreditPayment> creditPayments) {
+    this.creditPayments =
+        creditPayments == null ? new ArrayList<>() : new ArrayList<>(creditPayments);
+  }
+
+  public int getCreditVersion() {
+    return creditVersion;
+  }
+
+  public void setCreditVersion(int creditVersion) {
+    this.creditVersion = creditVersion;
   }
 
   public String getCustomerCpf() {

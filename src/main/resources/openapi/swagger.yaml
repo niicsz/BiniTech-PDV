@@ -2525,8 +2525,11 @@ components:
           type: number
           format: double
           description: Quanto desta venda ainda está no fiado
-        creditPayment:
-          $ref: '#/components/schemas/CreditPaymentDTO'
+        creditPayments:
+          type: array
+          description: Pagamentos recebidos do fiado desta venda, do mais antigo ao mais novo
+          items:
+            $ref: '#/components/schemas/CreditPaymentDTO'
         reviewReason:
           type: string
           description: Por que a venda ficou para o administrador conferir
@@ -2947,6 +2950,10 @@ components:
       properties:
         saleId: { type: string }
         amount: { type: number, format: double }
+        paid:
+          type: number
+          format: double
+          description: Quanto desta venda o cliente já pagou
         timestamp: { type: string, format: date-time }
         products:
           type: array
@@ -2977,12 +2984,26 @@ components:
           items: { type: string, maxLength: 64 }
         method:
           $ref: '#/components/schemas/PaymentMethodEnum'
+        amount:
+          type: number
+          format: double
+          minimum: 0.01
+          maximum: 10000000
+          description: Quanto o cliente está pagando. Sem valor, quita as vendas escolhidas.
+        requestId:
+          type: string
+          format: uuid
+          description: Identifica o recebimento para não registrar duas vezes o mesmo pagamento.
 
     CreditReceiptDTO:
       type: object
       properties:
         amount: { type: number, format: double }
         salesCount: { type: integer }
+        remaining:
+          type: number
+          format: double
+          description: Quanto ainda falta receber das vendas escolhidas
 
     StoreSituationDTO:
       type: string

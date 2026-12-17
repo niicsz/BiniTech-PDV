@@ -18,7 +18,7 @@ public interface CustomerUseCasePort {
 
   void delete(Operator operator, String id);
 
-  CreditReceipt receiveCredit(Operator operator, List<String> saleIds, PaymentMethod method);
+  CreditReceipt receiveCredit(Operator operator, CreditRequest request);
 
   record Operator(String userId, String username, String tenantId, Role role) {}
 
@@ -26,5 +26,8 @@ public interface CustomerUseCasePort {
 
   record CustomerAccount(Customer customer, List<Sale> openSales, double openCredit) {}
 
-  record CreditReceipt(double amount, int salesCount) {}
+  record CreditRequest(
+      List<String> saleIds, PaymentMethod method, Double amount, String requestId) {}
+
+  record CreditReceipt(double amount, int salesCount, double remaining) {}
 }

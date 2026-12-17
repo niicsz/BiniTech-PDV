@@ -702,12 +702,13 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     }
 
     if (sale.getOpenCredit() > 0) {
-      sale.setCreditPayment(
+      sale.addCreditPayment(
           new CreditPayment(
               sale.getOpenCredit(),
               null,
               LocalDateTime.now(ZoneId.systemDefault()),
               userId,
+              null,
               null,
               null));
     }

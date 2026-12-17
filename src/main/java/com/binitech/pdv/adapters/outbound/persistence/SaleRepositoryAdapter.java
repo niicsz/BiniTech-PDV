@@ -31,6 +31,8 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
   private static final String FIELD_CUSTOMER_ID = "customerId";
   private static final String FIELD_PAYMENT_METHOD = "payments.method";
   private static final String FIELD_PAID = "paid";
+  private static final String FIELD_CREDIT_PAYMENTS = "creditPayments";
+  private static final String FIELD_CREDIT_VERSION = "creditVersion";
   private static final String FIELD_RETURNS_FISCAL_PENDING = "returns.fiscalPending";
 
   private final SpringDataSaleRepository repository;
@@ -142,7 +144,7 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
   }
 
   @Override
-  public boolean settleCredit(Sale sale, CreditPayment payment) {
+  public boolean addCreditPayment(Sale sale, CreditPayment payment) {
     Query query =
         Query.query(
             openCredit()
@@ -150,9 +152,15 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
                 .is(sale.getId())
                 .and(FIELD_TENANT_ID)
                 .is(sale.getTenantId())
-                .andOperator(returnsVersion(sale.getReturnsVersion())));
+                .andOperator(
+                    returnsVersion(sale.getReturnsVersion()),
+                    version(FIELD_CREDIT_VERSION, sale.getCreditVersion())));
+    sale.addCreditPayment(payment);
     Update update =
-        Update.update(FIELD_PAID, true).set("creditPayment", mapper.toDocument(payment));
+        new Update()
+            .push(FIELD_CREDIT_PAYMENTS, mapper.toDocument(payment))
+            .inc(FIELD_CREDIT_VERSION, 1)
+            .set(FIELD_PAID, sale.isPaid());
     return mongo.updateFirst(query, update, SaleDocument.class).getModifiedCount() == 1;
   }
 
@@ -166,9 +174,11 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
   }
 
   private static Criteria returnsVersion(int expected) {
-    return expected == 0
-        ? Criteria.where(FIELD_RETURNS_VERSION).in(null, 0)
-        : Criteria.where(FIELD_RETURNS_VERSION).is(expected);
+    return version(FIELD_RETURNS_VERSION, expected);
+  }
+
+  private static Criteria version(String field, int expected) {
+    return expected == 0 ? Criteria.where(field).in(null, 0) : Criteria.where(field).is(expected);
   }
 
   @Override
@@ -194,7 +204,8 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
                 .orOperator(
                     Criteria.where("cashSessionId").is(cashSessionId),
                     Criteria.where("returns.cashSessionId").is(cashSessionId),
-                    Criteria.where("creditPayment.cashSessionId").is(cashSessionId)));
+                    Criteria.where("creditPayment.cashSessionId").is(cashSessionId),
+                    Criteria.where(FIELD_CREDIT_PAYMENTS + ".cashSessionId").is(cashSessionId)));
     return mongo.find(query, SaleDocument.class).stream().map(mapper::toDomain).toList();
   }
 

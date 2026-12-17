@@ -201,9 +201,26 @@ class CustomerControllerIT {
         idOf(
             send(post("/api/cash-sessions"), operator, "{\"openingAmount\":100}")
                 .andExpect(status().isCreated()));
+    String part =
+        "{\"saleIds\":[\""
+            + sale
+            + "\"],\"method\":\"CASH\",\"amount\":10.5,"
+            + "\"requestId\":\"8f0c6a52-3a7e-4a7e-9b1a-1f0d2c3b4a59\"}";
+    send(post("/api/sales/credit-payments"), operator, part)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.amount").value(10.5))
+        .andExpect(jsonPath("$.remaining").value(19.5));
+    send(post("/api/sales/credit-payments"), operator, part)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message", containsString("já foi registrado")));
+    send(get("/api/customers/" + id), operator, "")
+        .andExpect(jsonPath("$.openCredit").value(19.5))
+        .andExpect(jsonPath("$.openSales[0].amount").value(19.5))
+        .andExpect(jsonPath("$.openSales[0].paid").value(10.5));
     send(post("/api/sales/credit-payments"), operator, receive)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.amount").value(30.0));
+        .andExpect(jsonPath("$.amount").value(19.5))
+        .andExpect(jsonPath("$.remaining").value(0.0));
     send(post("/api/sales/credit-payments"), operator, receive).andExpect(status().isBadRequest());
 
     send(get("/api/cash-sessions/" + cash), manager, "")
@@ -213,8 +230,10 @@ class CustomerControllerIT {
         .andExpect(jsonPath("$.summary.creditReceived", hasSize(0)));
     send(get("/api/sales/" + sale), manager, "")
         .andExpect(jsonPath("$.paid").value(true))
-        .andExpect(jsonPath("$.creditPayment.method").value("CASH"))
-        .andExpect(jsonPath("$.creditPayment.receivedByName").value("caixa1"));
+        .andExpect(jsonPath("$.creditPayments", hasSize(2)))
+        .andExpect(jsonPath("$.creditPayments[1].amount").value(19.5))
+        .andExpect(jsonPath("$.creditPayments[1].method").value("CASH"))
+        .andExpect(jsonPath("$.creditPayments[1].receivedByName").value("caixa1"));
     send(get("/api/sales/debtors"), manager, "").andExpect(jsonPath("$", hasSize(0)));
     send(delete("/api/customers/" + id), operator, "").andExpect(status().isForbidden());
     send(delete("/api/customers/" + id), manager, "").andExpect(status().isNoContent());

@@ -9,6 +9,7 @@ import com.binitech.pdv.adapters.inbound.web.generated.model.ReceiveCreditDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.SaveCustomerDTO;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CreditReceipt;
+import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CreditRequest;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CustomerAccount;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CustomerDraft;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.Operator;
@@ -68,9 +69,17 @@ public class CustomerController implements CustomersApi {
   public ResponseEntity<CreditReceiptDTO> receiveCredit(ReceiveCreditDTO dto) {
     CreditReceipt receipt =
         customers.receiveCredit(
-            operator(), dto.getSaleIds(), PaymentMethod.valueOf(dto.getMethod().name()));
+            operator(),
+            new CreditRequest(
+                dto.getSaleIds(),
+                PaymentMethod.valueOf(dto.getMethod().name()),
+                dto.getAmount(),
+                dto.getRequestId() == null ? null : dto.getRequestId().toString()));
     return ResponseEntity.ok(
-        new CreditReceiptDTO().amount(receipt.amount()).salesCount(receipt.salesCount()));
+        new CreditReceiptDTO()
+            .amount(receipt.amount())
+            .salesCount(receipt.salesCount())
+            .remaining(receipt.remaining()));
   }
 
   private Operator operator() {
@@ -108,6 +117,7 @@ public class CustomerController implements CustomersApi {
     return new OpenCreditSaleDTO()
         .saleId(sale.getId())
         .amount(sale.getOpenCredit())
+        .paid(sale.creditReceived())
         .timestamp(sale.getTimestamp().atZone(ZoneId.systemDefault()).toOffsetDateTime())
         .products(sale.getItems().stream().map(SaleItem::getProductDescription).toList());
   }
