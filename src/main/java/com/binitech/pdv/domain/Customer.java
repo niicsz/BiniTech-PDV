@@ -36,9 +36,7 @@ public record Customer(
 
   public boolean isSamePerson(String otherName, String otherPhone) {
     if (phone == null || otherPhone == null) {
-      return phone == null
-          && otherPhone == null
-          && CustomerName.normalize(name).equals(CustomerName.normalize(otherName));
+      return phone == null && otherPhone == null && CustomerName.same(name, otherName);
     }
     return phone.equals(otherPhone) && CustomerName.matches(name, otherName);
   }
