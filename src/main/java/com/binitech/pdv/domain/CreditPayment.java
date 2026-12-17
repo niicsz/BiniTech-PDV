@@ -9,4 +9,5 @@ public record CreditPayment(
     LocalDateTime receivedAt,
     String receivedBy,
     String receivedByName,
-    String cashSessionId) {}
+    String cashSessionId,
+    String requestId) {}

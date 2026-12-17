@@ -42,11 +42,11 @@ public record CashSessionSummary(
         surcharge = surcharge.add(Money.of(sale.getSurcharge()));
         addPayments(sale, byMethod);
       }
-      CreditPayment received = sale.getCreditPayment();
-      if (received != null
-          && received.method() != null
-          && Objects.equals(received.cashSessionId(), session.getId())) {
-        credit.merge(received.method(), Money.of(received.amount()), BigDecimal::add);
+      for (CreditPayment received : sale.creditReceipts()) {
+        if (received.method() != null
+            && Objects.equals(received.cashSessionId(), session.getId())) {
+          credit.merge(received.method(), Money.of(received.amount()), BigDecimal::add);
+        }
       }
       for (SaleReturn saleReturn : sale.getReturns()) {
         if (Objects.equals(saleReturn.getCashSessionId(), session.getId())

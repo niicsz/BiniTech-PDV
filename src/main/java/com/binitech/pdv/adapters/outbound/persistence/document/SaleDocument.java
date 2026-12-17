@@ -65,6 +65,8 @@ public class SaleDocument {
   private String creditApprovalId;
   private String creditApprovedBy;
   private CreditPayment creditPayment;
+  private List<CreditPayment> creditPayments;
+  private int creditVersion;
   private String reviewReason;
   private String reviewedBy;
   private Instant reviewedAt;
@@ -80,5 +82,6 @@ public class SaleDocument {
     private String receivedBy;
     private String receivedByName;
     private String cashSessionId;
+    private String requestId;
   }
 }

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CreditReceipt;
+import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CreditRequest;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CustomerAccount;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CustomerDraft;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.Operator;
@@ -27,6 +28,7 @@ import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.Role;
 import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -122,14 +124,14 @@ class CustomerUseCaseImplTest {
     openCash("o1");
     Sale first = openSale("s1", "t1", 30.1);
     openSale("s2", "t1", 20.2);
-    when(sales.settleCredit(any(), any())).thenReturn(true);
+    applyPayments();
 
     CreditReceipt receipt =
-        useCase.receiveCredit(OPERATOR, List.of("s1", "s2", "s1"), PaymentMethod.CASH);
+        useCase.receiveCredit(OPERATOR, request(List.of("s1", "s2", "s1"), null, null));
 
-    assertThat(receipt).isEqualTo(new CreditReceipt(50.3, 2));
+    assertThat(receipt).isEqualTo(new CreditReceipt(50.3, 2, 0));
     ArgumentCaptor<CreditPayment> payment = ArgumentCaptor.forClass(CreditPayment.class);
-    verify(sales).settleCredit(eq(first), payment.capture());
+    verify(sales).addCreditPayment(eq(first), payment.capture());
     assertThat(payment.getValue().amount()).isEqualTo(30.1);
     assertThat(payment.getValue().method()).isEqualTo(PaymentMethod.CASH);
     assertThat(payment.getValue().receivedBy()).isEqualTo("o1");
@@ -141,12 +143,13 @@ class CustomerUseCaseImplTest {
   void operatorNeedsOpenCash() {
     openSale("s1", "t1", 30);
     when(cash.findOpen(anyString(), anyString())).thenReturn(Optional.empty());
-    when(sales.settleCredit(any(), any())).thenReturn(true);
-    List<String> ids = List.of("s1");
-    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, ids, PaymentMethod.CASH))
+    applyPayments();
+    CreditRequest cashRequest = request(List.of("s1"), null, null);
+    CreditRequest pixRequest = new CreditRequest(List.of("s1"), PaymentMethod.PIX, null, null);
+    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, cashRequest))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("Abra o caixa");
-    assertThat(useCase.receiveCredit(MANAGER, ids, PaymentMethod.PIX).amount()).isEqualTo(30);
+    assertThat(useCase.receiveCredit(MANAGER, pixRequest).amount()).isEqualTo(30);
   }
 
   @Test
@@ -156,24 +159,95 @@ class CustomerUseCaseImplTest {
     openSale("s1", "t2", 30);
     openSale("s2", "t1", 30).setPaid(true);
     openSale("s3", "t1", 30);
-    List<String> other = List.of("s1");
-    List<String> paid = List.of("s3", "s2");
-    List<String> open = List.of("s3");
-    List<String> none = List.of();
-    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, other, PaymentMethod.CASH))
+    CreditRequest other = request(List.of("s1"), null, null);
+    CreditRequest paid = request(List.of("s3", "s2"), null, null);
+    CreditRequest open = request(List.of("s3"), null, null);
+    CreditRequest onCredit = new CreditRequest(List.of("s3"), PaymentMethod.CREDIARIO, null, null);
+    CreditRequest none = request(List.of(), null, null);
+    CreditRequest zero = request(List.of("s3"), 0.0, null);
+    CreditRequest tooMuch = request(List.of("s3"), 30.01, null);
+    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, other))
         .isInstanceOf(ResourceNotFoundException.class);
-    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, paid, PaymentMethod.CASH))
+    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, paid))
         .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, open, PaymentMethod.CREDIARIO))
+    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, onCredit))
         .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, none, PaymentMethod.CASH))
+    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, none))
         .isInstanceOf(BusinessException.class);
-    verify(sales, never()).settleCredit(any(), any());
+    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, zero))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("maior que zero");
+    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, tooMuch))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("R$ 30,00");
+    verify(sales, never()).addCreditPayment(any(), any());
 
-    when(sales.settleCredit(any(), any())).thenReturn(false);
-    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, open, PaymentMethod.CASH))
+    when(sales.addCreditPayment(any(), any())).thenReturn(false);
+    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, open))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("acabou de mudar");
+  }
+
+  @Test
+  @DisplayName("Pagamento menor que a dívida abate das vendas mais antigas primeiro")
+  void partialPaymentPaysOldestFirst() {
+    openCash("o1");
+    Sale older = openSale("s1", "t1", 30);
+    older.setTimestamp(LocalDateTime.of(2026, 12, 1, 10, 0));
+    Sale newer = openSale("s2", "t1", 20);
+    newer.setTimestamp(LocalDateTime.of(2026, 12, 10, 10, 0));
+    applyPayments();
+
+    CreditReceipt receipt =
+        useCase.receiveCredit(OPERATOR, request(List.of("s2", "s1"), 40.0, "r1"));
+
+    assertThat(receipt).isEqualTo(new CreditReceipt(40, 2, 10));
+    assertThat(older.getOpenCredit()).isZero();
+    assertThat(older.isPaid()).isTrue();
+    assertThat(newer.getOpenCredit()).isEqualTo(10);
+    assertThat(newer.isPaid()).isFalse();
+    assertThat(newer.getCreditPayments())
+        .singleElement()
+        .satisfies(p -> assertThat(p.amount()).isEqualTo(10))
+        .satisfies(p -> assertThat(p.requestId()).isEqualTo("r1"));
+
+    CreditRequest again = request(List.of("s2"), 5.0, "r1");
+    assertThatThrownBy(() -> useCase.receiveCredit(OPERATOR, again))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("já foi registrado");
+
+    CreditReceipt rest = useCase.receiveCredit(OPERATOR, request(List.of("s2"), 4.5, "r2"));
+    assertThat(rest).isEqualTo(new CreditReceipt(4.5, 1, 5.5));
+    assertThat(newer.creditReceived()).isEqualTo(14.5);
+    assertThat(newer.getOpenCredit()).isEqualTo(5.5);
+  }
+
+  @Test
+  @DisplayName("Se uma venda muda no meio do recebimento, para ali e devolve só o que entrou")
+  void stopsAtTheFirstConflict() {
+    openCash("o1");
+    Sale older = openSale("s1", "t1", 10);
+    older.setTimestamp(LocalDateTime.of(2026, 12, 1, 10, 0));
+    Sale newer = openSale("s2", "t1", 10);
+    newer.setTimestamp(LocalDateTime.of(2026, 12, 2, 10, 0));
+    Sale last = openSale("s3", "t1", 10);
+    last.setTimestamp(LocalDateTime.of(2026, 12, 3, 10, 0));
+    when(sales.addCreditPayment(any(), any()))
+        .thenAnswer(
+            call -> {
+              Sale sale = call.getArgument(0);
+              if (sale == newer) {
+                return false;
+              }
+              sale.addCreditPayment(call.getArgument(1));
+              return true;
+            });
+
+    CreditReceipt receipt =
+        useCase.receiveCredit(OPERATOR, request(List.of("s1", "s2", "s3"), null, null));
+
+    assertThat(receipt).isEqualTo(new CreditReceipt(10, 1, 20));
+    verify(sales, never()).addCreditPayment(eq(last), any());
   }
 
   @Test
@@ -198,11 +272,66 @@ class CustomerUseCaseImplTest {
     assertThat(summary.cashSales()).isZero();
   }
 
+  @Test
+  @DisplayName("Cada parte recebida entra no caixa de quem recebeu")
+  void eachPartCountsInItsCashSession() {
+    CashSession session = new CashSession();
+    session.setId("cx1");
+    Sale sale = new Sale();
+    sale.setCashSessionId("antigo");
+    sale.setPayments(List.of(new Payment(PaymentMethod.CREDIARIO, 50.0)));
+    sale.addCreditPayment(payment(10, PaymentMethod.CASH, "cx1"));
+    sale.addCreditPayment(payment(15.25, PaymentMethod.CASH, "cx1"));
+    sale.addCreditPayment(payment(5, PaymentMethod.PIX, "cx2"));
+
+    CashSessionSummary summary = CashSessionSummary.of(session, List.of(sale));
+
+    assertThat(summary.creditReceivedCash()).isEqualTo(25.25);
+    assertThat(summary.expectedCash()).isEqualTo(25.25);
+    assertThat(summary.creditReceived()).doesNotContainKey(PaymentMethod.PIX);
+    assertThat(sale.getOpenCredit()).isEqualTo(19.75);
+    assertThat(sale.isPaid()).isFalse();
+    assertThat(sale.getCreditVersion()).isEqualTo(3);
+  }
+
+  @Test
+  @DisplayName("O que falta pagar desconta a devolução e o que já foi pago")
+  void openCreditDiscountsReturnsAndPayments() {
+    Sale sale = new Sale();
+    sale.setPayments(List.of(new Payment(PaymentMethod.CREDIARIO, 50.0)));
+    sale.setReturnedAmount(10);
+    sale.addCreditPayment(payment(20, PaymentMethod.CASH, "cx1"));
+    assertThat(sale.getOpenCredit()).isEqualTo(20);
+    assertThat(sale.isPaid()).isFalse();
+    sale.addCreditPayment(payment(20, PaymentMethod.CASH, "cx1"));
+    assertThat(sale.getOpenCredit()).isZero();
+    assertThat(sale.isPaid()).isTrue();
+    assertThat(sale.creditReceipts()).hasSize(2);
+  }
+
+  private void applyPayments() {
+    when(sales.addCreditPayment(any(), any()))
+        .thenAnswer(
+            call -> {
+              Sale sale = call.getArgument(0);
+              sale.addCreditPayment(call.getArgument(1));
+              return true;
+            });
+  }
+
+  private static CreditRequest request(List<String> ids, Double amount, String requestId) {
+    return new CreditRequest(ids, PaymentMethod.CASH, amount, requestId);
+  }
+
+  private static CreditPayment payment(double amount, PaymentMethod method, String session) {
+    return new CreditPayment(amount, method, null, "o1", "caixa1", session, null);
+  }
+
   private static Sale received(String session, PaymentMethod method, double amount) {
     Sale sale = new Sale();
     sale.setCashSessionId("antigo");
     sale.setPaid(true);
-    sale.setCreditPayment(new CreditPayment(amount, method, null, "o1", "caixa1", session));
+    sale.setCreditPayment(new CreditPayment(amount, method, null, "o1", "caixa1", session, null));
     return sale;
   }
 }

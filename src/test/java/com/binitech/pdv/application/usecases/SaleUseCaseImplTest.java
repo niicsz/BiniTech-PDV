@@ -431,8 +431,9 @@ class SaleUseCaseImplTest {
       Sale result = saleUseCase.markAsPaid("s1", "user1", "tenant1", Role.OPERATOR);
 
       assertTrue(result.isPaid());
-      assertEquals(30.0, result.getCreditPayment().amount());
-      assertEquals("user1", result.getCreditPayment().receivedBy());
+      assertEquals(30.0, result.creditReceipts().get(0).amount());
+      assertEquals("user1", result.creditReceipts().get(0).receivedBy());
+      assertEquals(0.0, result.getOpenCredit());
     }
 
     @Test

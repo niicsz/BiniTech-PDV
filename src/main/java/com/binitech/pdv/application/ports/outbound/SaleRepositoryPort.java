@@ -54,5 +54,5 @@ public interface SaleRepositoryPort {
 
   boolean linkCustomer(String id, String tenantId, String customerId);
 
-  boolean settleCredit(Sale sale, CreditPayment payment);
+  boolean addCreditPayment(Sale sale, CreditPayment payment);
 }

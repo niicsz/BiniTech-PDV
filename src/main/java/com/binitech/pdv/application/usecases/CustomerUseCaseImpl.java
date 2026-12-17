@@ -15,11 +15,13 @@ import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.PaymentMethod;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -32,6 +34,7 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
   static final int DEFAULT_LIMIT = 10;
   static final int MAX_LIMIT = 100;
   static final int MAX_SALES = 200;
+  private static final Locale BRAZIL = Locale.forLanguageTag("pt-BR");
 
   private static final Logger log = LoggerFactory.getLogger(CustomerUseCaseImpl.class);
 
@@ -104,12 +107,13 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
   }
 
   @Override
-  public CreditReceipt receiveCredit(
-      Operator operator, List<String> saleIds, PaymentMethod method) {
+  public CreditReceipt receiveCredit(Operator operator, CreditRequest request) {
+    PaymentMethod method = request.method();
     if (method == null || method == PaymentMethod.CREDIARIO) {
       throw new BusinessException("Informe como o cliente pagou.");
     }
-    List<String> ids = saleIds == null ? List.of() : saleIds.stream().distinct().toList();
+    List<String> ids =
+        request.saleIds() == null ? List.of() : request.saleIds().stream().distinct().toList();
     if (ids.isEmpty() || ids.size() > MAX_SALES) {
       throw new BusinessException("Escolha de 1 a " + MAX_SALES + " vendas para receber.");
     }
@@ -123,27 +127,46 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
     }
     List<Sale> open = new ArrayList<>();
     for (String id : ids) {
-      open.add(openSale(operator, id));
+      open.add(openSale(operator, id, request.requestId()));
+    }
+    open.sort(
+        Comparator.comparing(Sale::getTimestamp, Comparator.nullsLast(Comparator.naturalOrder())));
+    BigDecimal owed = Money.of(Money.sum(open.stream().map(Sale::getOpenCredit)));
+    BigDecimal left = request.amount() == null ? owed : Money.of(request.amount());
+    if (left.signum() <= 0) {
+      throw new BusinessException("Informe um valor maior que zero.");
+    }
+    if (left.compareTo(owed) > 0) {
+      throw new BusinessException(
+          "O valor passa do que o cliente deve nestas vendas, que é " + brl(owed) + ".");
     }
     LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneId.systemDefault()));
     List<Double> received = new ArrayList<>();
     for (Sale sale : open) {
+      BigDecimal part = left.min(Money.of(sale.getOpenCredit()));
+      if (part.signum() <= 0) {
+        break;
+      }
       CreditPayment payment =
           new CreditPayment(
-              sale.getOpenCredit(),
+              part.doubleValue(),
               method,
               now,
               operator.userId(),
               operator.username(),
-              cashSessionId);
-      if (sales.settleCredit(sale, payment)) {
-        received.add(payment.amount());
+              cashSessionId,
+              request.requestId());
+      if (!sales.addCreditPayment(sale, payment)) {
+        break;
       }
+      received.add(payment.amount());
+      left = left.subtract(part);
     }
     if (received.isEmpty()) {
       throw new BusinessException("Este fiado acabou de mudar. Confira o valor de novo.");
     }
     double amount = Money.sum(received.stream());
+    double remaining = owed.subtract(Money.of(amount)).doubleValue();
     if (log.isInfoEnabled()) {
       log.info(
           "Fiado recebido: tenantId={} operador={} vendas={} valor={} forma={}",
@@ -153,15 +176,22 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
           amount,
           method);
     }
-    return new CreditReceipt(amount, received.size());
+    return new CreditReceipt(amount, received.size(), remaining);
   }
 
-  private Sale openSale(Operator operator, String id) {
+  private static String brl(BigDecimal value) {
+    return "R$ " + String.format(BRAZIL, "%,.2f", value);
+  }
+
+  private Sale openSale(Operator operator, String id, String requestId) {
     Sale sale =
         sales
             .findById(id)
             .filter(found -> operator.tenantId().equals(found.getTenantId()))
             .orElseThrow(() -> new ResourceNotFoundException("Venda", "id", id));
+    if (sale.hasCreditRequest(requestId)) {
+      throw new BusinessException("Este recebimento já foi registrado.");
+    }
     if (sale.getOpenCredit() <= 0) {
       throw new BusinessException("Uma das vendas já foi recebida. Atualize a lista e confira.");
     }

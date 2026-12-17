@@ -56,6 +56,8 @@ public interface WebMapper {
   @Mapping(target = "approvedBy", ignore = true)
   @Mapping(target = "creditApprovedBy", ignore = true)
   @Mapping(target = "creditPayment", ignore = true)
+  @Mapping(target = "creditPayments", ignore = true)
+  @Mapping(target = "creditVersion", ignore = true)
   @Mapping(target = "reviewReason", ignore = true)
   @Mapping(target = "reviewedBy", ignore = true)
   @Mapping(target = "reviewedAt", ignore = true)
@@ -70,7 +72,10 @@ public interface WebMapper {
   @Mapping(target = "promotionName", ignore = true)
   SaleItem toDomain(CreateSaleItemDTO dto);
 
+  @Mapping(target = "creditPayments", expression = "java(creditPaymentDtos(sale.creditReceipts()))")
   SaleDTO toDto(Sale sale);
+
+  List<CreditPaymentDTO> creditPaymentDtos(List<CreditPayment> payments);
 
   SaleItemDTO toDto(SaleItem item);
 
