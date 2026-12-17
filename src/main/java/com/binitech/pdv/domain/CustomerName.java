@@ -4,7 +4,6 @@ import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -18,14 +17,21 @@ public final class CustomerName {
   private CustomerName() {}
 
   public static String normalize(String value) {
-    return Normalizer.normalize(Objects.toString(value, ""), Normalizer.Form.NFD)
+    return Normalizer.normalize(value, Normalizer.Form.NFD)
         .replaceAll("\\p{M}", "")
         .toLowerCase(Locale.ROOT)
         .replaceAll("[^a-z0-9]++", " ")
         .trim();
   }
 
+  public static boolean same(String first, String second) {
+    return first != null && second != null && normalize(first).equals(normalize(second));
+  }
+
   public static boolean matches(String first, String second) {
+    if (first == null || second == null) {
+      return false;
+    }
     Set<String> firstWords = words(first);
     Set<String> secondWords = words(second);
     if (firstWords.isEmpty() || secondWords.isEmpty()) {

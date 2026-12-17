@@ -35,6 +35,6 @@ public record Approval(
     return action == ApprovalAction.CREDIT
         && operatorId.equals(userId)
         && Money.compare(credit, total) <= 0
-        && CustomerName.normalize(customerName).equals(CustomerName.normalize(saleCustomerName));
+        && CustomerName.same(customerName, saleCustomerName);
   }
 }

@@ -40,9 +40,13 @@ class CustomerTest {
   }
 
   @Test
-  @DisplayName("Nome ausente vira texto vazio, sem erro")
-  void normalizesMissingName() {
-    assertThat(CustomerName.normalize(null)).isEmpty();
+  @DisplayName("Nome ausente nunca é a mesma pessoa")
+  void missingNameNeverMatches() {
+    assertThat(CustomerName.same(null, null)).isFalse();
+    assertThat(CustomerName.same("Ana", null)).isFalse();
+    assertThat(CustomerName.matches(null, "Ana")).isFalse();
+    assertThat(CustomerName.matches("Ana", null)).isFalse();
+    assertThat(CustomerName.same(" ana ", "ANA")).isTrue();
     assertThat(CustomerName.normalize("  Conceição  D'Ávila ")).isEqualTo("conceicao d avila");
   }
 
