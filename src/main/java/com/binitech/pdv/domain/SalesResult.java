@@ -1,6 +1,5 @@
 package com.binitech.pdv.domain;
 
-import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.ProductUnit;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -37,7 +36,7 @@ public record SalesResult(IncomeStatement statement, List<ProductResult> product
       discounts = discounts.add(Money.of(sale.getDiscount()));
       surcharges = surcharges.add(Money.of(sale.getSurcharge()));
       sale.getReturns().forEach(this::addReturn);
-      openCredit = openCredit.add(openCreditOf(sale));
+      openCredit = openCredit.add(Money.of(sale.getOpenCredit()));
     }
 
     private void addItem(SaleItem item, LocalDateTime soldAt) {
@@ -69,18 +68,6 @@ public record SalesResult(IncomeStatement statement, List<ProductResult> product
 
     private ProductTotals totalsOf(SaleItem item) {
       return products.computeIfAbsent(item.getProductId(), ProductTotals::new);
-    }
-
-    private static BigDecimal openCreditOf(Sale sale) {
-      if (!sale.hasOpenCrediario()) {
-        return BigDecimal.ZERO;
-      }
-      return sale.getPayments().stream()
-          .filter(payment -> payment.getMethod() == PaymentMethod.CREDIARIO)
-          .map(payment -> Money.of(payment.getAmount()))
-          .reduce(BigDecimal.ZERO, BigDecimal::add)
-          .subtract(Money.of(sale.getReturnedAmount()))
-          .max(BigDecimal.ZERO);
     }
 
     private SalesResult result() {

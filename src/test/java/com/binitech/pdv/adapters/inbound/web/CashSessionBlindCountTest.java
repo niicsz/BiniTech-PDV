@@ -62,7 +62,8 @@ class CashSessionBlindCountTest {
             0,
             0,
             0,
-            150.0);
+            150.0,
+            Map.of(PaymentMethod.CASH, 12.0, PaymentMethod.PIX, 7.0));
     session.close("user1", LocalDateTime.of(2026, 12, 11, 18, 0), 140.0, null, summary);
     return new CashSessionView(session, summary, 0);
   }
@@ -83,6 +84,9 @@ class CashSessionBlindCountTest {
     assertThat(dto.getSummary().getCashSales()).isNull();
     assertThat(dto.getSummary().getSalesTotal()).isEqualTo(90.0);
     assertThat(dto.getSummary().getReceivedByMethod())
+        .extracting(PaymentTotalDTO::getMethod)
+        .containsExactly(PaymentMethodEnum.PIX);
+    assertThat(dto.getSummary().getCreditReceived())
         .extracting(PaymentTotalDTO::getMethod)
         .containsExactly(PaymentMethodEnum.PIX);
   }

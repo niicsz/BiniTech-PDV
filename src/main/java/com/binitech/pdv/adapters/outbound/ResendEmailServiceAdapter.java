@@ -175,6 +175,9 @@ public class ResendEmailServiceAdapter {
         .append(row("Troco inicial", money(closing.openingAmount())))
         .append(subRow("Suprimentos", "+ " + money(closing.supplies())))
         .append(subRow("Sangrias", "- " + money(closing.withdrawals())));
+    if (closing.creditReceivedCash() > 0) {
+      rows.append(subRow("Fiado recebido em dinheiro", "+ " + money(closing.creditReceivedCash())));
+    }
     if (closing.cashRefunds() > 0) {
       rows.append(subRow("Devoluções em dinheiro", "- " + money(closing.cashRefunds())));
     }

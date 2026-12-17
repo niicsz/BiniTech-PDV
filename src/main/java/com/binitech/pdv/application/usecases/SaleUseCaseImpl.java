@@ -7,6 +7,7 @@ import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.PromotionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.domain.CashSession;
+import com.binitech.pdv.domain.CreditPayment;
 import com.binitech.pdv.domain.Money;
 import com.binitech.pdv.domain.PreSale;
 import com.binitech.pdv.domain.Product;
@@ -61,11 +62,21 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
   private final PreSaleRepositoryPort preSales;
   private final PromotionRepositoryPort promotions;
   private final SaleApprovalGuard approvals;
+  private final CustomerDirectory customers;
 
   public record Extras(
       PreSaleRepositoryPort preSales,
       PromotionRepositoryPort promotions,
-      SaleApprovalGuard approvals) {}
+      SaleApprovalGuard approvals,
+      CustomerDirectory customers) {
+
+    public Extras(
+        PreSaleRepositoryPort preSales,
+        PromotionRepositoryPort promotions,
+        SaleApprovalGuard approvals) {
+      this(preSales, promotions, approvals, null);
+    }
+  }
 
   private record Authorization(Consumer<Sale> grant, Consumer<Sale> revoke) {
     private static final Authorization TRUSTED = new Authorization(sale -> {}, sale -> {});
@@ -132,6 +143,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     this.preSales = extras.preSales();
     this.promotions = extras.promotions();
     this.approvals = extras.approvals();
+    this.customers = extras.customers();
   }
 
   @Override
@@ -154,7 +166,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
             approvals.reviewOffline(
                 sale, () -> expectedTotal(sale, tenantId), userId, tenantId, role);
           } else {
-            approvals.authorizeDiscount(sale, userId, tenantId, role);
+            approvals.authorize(sale, userId, tenantId, role);
           }
         },
         sale -> approvals.release(sale, tenantId));
@@ -212,8 +224,12 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     sale.setCustomerCpf(documentOrNull(sale.getCustomerCpf()));
     sale.setFiscalPending(fiscalPublisher != null && !sale.isOffline());
     sale.setCashSessionId(openCashSessionId(tenantId, userId));
+    identifyCustomer(sale, tenantId);
 
     authorization.grant().accept(sale);
+    if (customers != null) {
+      customers.registerCreditCustomer(sale, tenantId);
+    }
     Sale saved;
     try {
       saved = persist(sale, productsById, tenantId);
@@ -232,6 +248,12 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
           saved.getTotalAmount());
     }
     return saved;
+  }
+
+  private void identifyCustomer(Sale sale, String tenantId) {
+    if (customers != null) {
+      customers.identify(sale, tenantId);
+    }
   }
 
   private Sale persist(Sale sale, Map<String, Product> productsById, String tenantId) {
@@ -285,8 +307,9 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     if (hasPreSale(sale)) {
       openPreSale(sale.getPreSaleId(), tenantId);
     }
+    identifyCustomer(sale, tenantId);
     if (approvals != null) {
-      approvals.authorizeDiscount(sale, userId, tenantId, role);
+      approvals.authorize(sale, userId, tenantId, role);
     }
     return sale;
   }
@@ -678,6 +701,16 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       throw new BusinessException("Esta venda foi devolvida por completo e não tem débito.");
     }
 
+    if (sale.getOpenCredit() > 0) {
+      sale.setCreditPayment(
+          new CreditPayment(
+              sale.getOpenCredit(),
+              null,
+              LocalDateTime.now(ZoneId.systemDefault()),
+              userId,
+              null,
+              null));
+    }
     sale.setPaid(true);
     Sale saved = saleRepository.save(sale);
     if (log.isInfoEnabled()) {

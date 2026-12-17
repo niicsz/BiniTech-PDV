@@ -1,5 +1,6 @@
 package com.binitech.pdv.application.ports.outbound;
 
+import com.binitech.pdv.domain.CreditPayment;
 import com.binitech.pdv.domain.Sale;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -46,4 +47,12 @@ public interface SaleRepositoryPort {
   List<Sale> findForCashSession(String tenantId, String cashSessionId);
 
   long countByTenantIdAndTimestampBetween(String tenantId, LocalDateTime start, LocalDateTime end);
+
+  List<Sale> findOpenCreditByCustomer(String tenantId, String customerId);
+
+  List<Sale> findCreditSalesWithoutCustomer(int limit);
+
+  boolean linkCustomer(String id, String tenantId, String customerId);
+
+  boolean settleCredit(Sale sale, CreditPayment payment);
 }

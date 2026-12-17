@@ -49,6 +49,7 @@ class CashClosingEmailHtmlTest {
         0,
         20.0,
         0,
+        35.0,
         110.0,
         counted,
         difference,
@@ -60,6 +61,7 @@ class CashClosingEmailHtmlTest {
   void rendersShortage() {
     String body = sentBody(closing(100.0, -10.0, "faltou <troco>"));
 
+    assertThat(body).contains("Fiado recebido em dinheiro");
     assertThat(body)
         .contains("Fechamento de caixa — Maria — 11/12/2026 18:00")
         .contains("Mercadinho &lt;Bom&gt; Preço")

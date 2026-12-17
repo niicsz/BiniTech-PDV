@@ -10,12 +10,17 @@ import com.binitech.pdv.utils.enums.Role;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.DoubleSupplier;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class SaleApprovalGuard {
 
   static final String OFFLINE_REASON = "Venda feita sem internet, sem NFC-e.";
+  static final String CREDIT_REASON = "Venda sem internet no fiado, sem liberação do gerente.";
 
   private final ApprovalRepositoryPort approvals;
   private final Clock clock;
@@ -25,10 +30,36 @@ public class SaleApprovalGuard {
     this.clock = clock;
   }
 
-  public void authorizeDiscount(Sale sale, String userId, String tenantId, Role role) {
+  public void authorize(Sale sale, String userId, String tenantId, Role role) {
+    ApprovalSettings settings = settingsFor(tenantId, role);
+    authorizeDiscount(sale, settings, userId, tenantId);
+    try {
+      authorizeCredit(sale, settings, userId, tenantId);
+    } catch (BusinessException e) {
+      sale.setCreditApprovalId(null);
+      release(sale, tenantId);
+      throw e;
+    }
+  }
+
+  private void authorizeCredit(
+      Sale sale, ApprovalSettings settings, String userId, String tenantId) {
+    sale.setCreditApprovedBy(null);
+    if (settings == null || !settings.guardCredit() || sale.creditAmount() <= 0) {
+      sale.setCreditApprovalId(null);
+      return;
+    }
+    Approval approval =
+        usableCredit(sale, userId, tenantId, false)
+            .orElseThrow(
+                () -> new BusinessException("Venda no fiado precisa da liberação do gerente."));
+    sale.setCreditApprovedBy(approval.managerName());
+  }
+
+  private void authorizeDiscount(
+      Sale sale, ApprovalSettings settings, String userId, String tenantId) {
     sale.setApprovedBy(null);
     double total = sale.productsAfterPromotions();
-    ApprovalSettings settings = settingsFor(tenantId, role);
     if (settings == null || !settings.exceedsLimit(total, sale.getDiscount())) {
       sale.setApprovalId(null);
       return;
@@ -47,11 +78,14 @@ public class SaleApprovalGuard {
   public void reviewOffline(
       Sale sale, DoubleSupplier expected, String userId, String tenantId, Role role) {
     sale.setApprovedBy(null);
+    sale.setCreditApprovedBy(null);
     ApprovalSettings settings = settingsFor(tenantId, role);
     if (settings == null) {
       sale.setApprovalId(null);
+      sale.setCreditApprovalId(null);
       return;
     }
+    boolean unapprovedCredit = !reviewCredit(sale, settings, userId, tenantId);
     double expectedTotal = expected.getAsDouble();
     BigDecimal given =
         Money.of(expectedTotal)
@@ -67,27 +101,56 @@ public class SaleApprovalGuard {
     } else {
       sale.setApprovalId(null);
     }
+    String discountReason = null;
     if (settings.exceedsLimit(expectedTotal, given.doubleValue())) {
-      sale.setReviewReason(
+      discountReason =
           String.format(
               Locale.forLanguageTag("pt-BR"),
               "Venda sem internet com desconto de R$ %.2f, acima do limite de %d%% e sem liberação do gerente.",
               given,
-              settings.discountLimitPercent()));
+              settings.discountLimitPercent());
+    }
+    String reasons =
+        Stream.of(discountReason, unapprovedCredit ? CREDIT_REASON : null)
+            .filter(Objects::nonNull)
+            .collect(Collectors.joining(" "));
+    if (!reasons.isEmpty()) {
+      sale.setReviewReason(reasons);
     } else if (settings.reviewOffline()) {
       sale.setReviewReason(OFFLINE_REASON);
     }
+  }
+
+  private boolean reviewCredit(
+      Sale sale, ApprovalSettings settings, String userId, String tenantId) {
+    if (!settings.guardCredit() || sale.creditAmount() <= 0) {
+      sale.setCreditApprovalId(null);
+      return true;
+    }
+    Optional<Approval> approval = usableCredit(sale, userId, tenantId, true);
+    if (approval.isEmpty()) {
+      sale.setCreditApprovalId(null);
+      return false;
+    }
+    sale.setCreditApprovedBy(approval.get().managerName());
+    return true;
   }
 
   public void release(Sale sale, String tenantId) {
     if (sale.getApprovalId() != null) {
       approvals.release(sale.getApprovalId(), tenantId);
     }
+    if (sale.getCreditApprovalId() != null) {
+      approvals.release(sale.getCreditApprovalId(), tenantId);
+    }
   }
 
   public void attach(Sale saved, String tenantId) {
     if (saved.getApprovalId() != null) {
       approvals.attachSale(saved.getApprovalId(), tenantId, saved.getId());
+    }
+    if (saved.getCreditApprovalId() != null) {
+      approvals.attachSale(saved.getCreditApprovalId(), tenantId, saved.getId());
     }
   }
 
@@ -101,12 +164,30 @@ public class SaleApprovalGuard {
 
   private Optional<Approval> usable(
       Sale sale, String userId, String tenantId, boolean acceptExpired) {
-    if (sale.getApprovalId() == null || sale.getApprovalId().isBlank()) {
+    return use(
+        sale.getApprovalId(),
+        tenantId,
+        acceptExpired,
+        a -> a.covers(userId, sale.productsAfterPromotions(), sale.getDiscount()));
+  }
+
+  private Optional<Approval> usableCredit(
+      Sale sale, String userId, String tenantId, boolean acceptExpired) {
+    return use(
+        sale.getCreditApprovalId(),
+        tenantId,
+        acceptExpired,
+        a -> a.coversCredit(userId, sale.creditAmount(), sale.getCustomerName()));
+  }
+
+  private Optional<Approval> use(
+      String id, String tenantId, boolean acceptExpired, Predicate<Approval> covers) {
+    if (id == null || id.isBlank()) {
       return Optional.empty();
     }
     return approvals
-        .find(sale.getApprovalId(), tenantId)
-        .filter(a -> a.covers(userId, sale.productsAfterPromotions(), sale.getDiscount()))
+        .find(id, tenantId)
+        .filter(covers)
         .filter(a -> approvals.markUsed(a.id(), tenantId, clock.instant(), acceptExpired));
   }
 }

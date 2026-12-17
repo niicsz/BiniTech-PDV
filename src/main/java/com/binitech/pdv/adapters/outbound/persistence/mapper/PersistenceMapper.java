@@ -5,6 +5,7 @@ import com.binitech.pdv.adapters.outbound.persistence.document.ProductDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.SaleDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.SaleItemDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.SaleReturnDocument;
+import com.binitech.pdv.domain.CreditPayment;
 import com.binitech.pdv.domain.Payment;
 import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.Sale;
@@ -29,6 +30,10 @@ public interface PersistenceMapper {
   @Mapping(target = "paymentConfirmed", ignore = true)
   @Mapping(target = "pricedAt", ignore = true)
   Sale toDomain(SaleDocument document);
+
+  SaleDocument.CreditPayment toDocument(CreditPayment payment);
+
+  CreditPayment toDomain(SaleDocument.CreditPayment payment);
 
   SaleItemDocument toDocument(SaleItem item);
 

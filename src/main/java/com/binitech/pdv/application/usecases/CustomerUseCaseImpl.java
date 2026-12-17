@@ -1,0 +1,214 @@
+package com.binitech.pdv.application.usecases;
+
+import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort;
+import com.binitech.pdv.application.ports.outbound.CashSessionRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.CustomerRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
+import com.binitech.pdv.domain.CashSession;
+import com.binitech.pdv.domain.CreditPayment;
+import com.binitech.pdv.domain.Customer;
+import com.binitech.pdv.domain.Money;
+import com.binitech.pdv.domain.PhoneNumber;
+import com.binitech.pdv.domain.Sale;
+import com.binitech.pdv.domain.exception.BusinessException;
+import com.binitech.pdv.domain.exception.PermissionDeniedException;
+import com.binitech.pdv.domain.exception.ResourceNotFoundException;
+import com.binitech.pdv.utils.LogSanitizer;
+import com.binitech.pdv.utils.enums.PaymentMethod;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class CustomerUseCaseImpl implements CustomerUseCasePort {
+
+  static final int DEFAULT_LIMIT = 10;
+  static final int MAX_LIMIT = 100;
+  static final int MAX_SALES = 200;
+
+  private static final Logger log = LoggerFactory.getLogger(CustomerUseCaseImpl.class);
+
+  private final CustomerRepositoryPort customers;
+  private final SaleRepositoryPort sales;
+  private final CashSessionRepositoryPort cashSessions;
+  private final CustomerDirectory directory;
+  private final Clock clock;
+
+  public CustomerUseCaseImpl(
+      CustomerRepositoryPort customers,
+      SaleRepositoryPort sales,
+      CashSessionRepositoryPort cashSessions,
+      CustomerDirectory directory,
+      Clock clock) {
+    this.customers = customers;
+    this.sales = sales;
+    this.cashSessions = cashSessions;
+    this.directory = directory;
+    this.clock = clock;
+  }
+
+  @Override
+  public List<Customer> search(Operator operator, String term, Integer limit) {
+    int size = limit == null ? DEFAULT_LIMIT : Math.clamp(limit, 1, MAX_LIMIT);
+    return customers.search(operator.tenantId(), term == null ? "" : term, size);
+  }
+
+  @Override
+  public CustomerAccount get(Operator operator, String id) {
+    return account(find(operator, id));
+  }
+
+  @Override
+  public CustomerAccount create(Operator operator, CustomerDraft draft) {
+    Instant now = clock.instant();
+    Customer customer =
+        fromDraft(UUID.randomUUID().toString(), operator.tenantId(), draft, now, now);
+    requireUnique(customer);
+    customers.insert(customer);
+    return account(customer);
+  }
+
+  @Override
+  public CustomerAccount update(Operator operator, String id, CustomerDraft draft) {
+    Customer current = find(operator, id);
+    Customer changed =
+        fromDraft(id, operator.tenantId(), draft, current.createdAt(), clock.instant());
+    requireUnique(changed);
+    return account(customers.update(changed));
+  }
+
+  @Override
+  public void delete(Operator operator, String id) {
+    if (operator.role() == null || !operator.role().managesStore()) {
+      throw new PermissionDeniedException("Só o administrador da loja exclui clientes.");
+    }
+    CustomerAccount account = get(operator, id);
+    if (account.openCredit() > 0) {
+      throw new BusinessException(
+          "Este cliente tem fiado em aberto. Receba o valor antes de excluir o cadastro.");
+    }
+    customers.delete(id, operator.tenantId());
+    if (log.isInfoEnabled()) {
+      log.info(
+          "Cliente excluído do cadastro: tenantId={} cliente={}",
+          LogSanitizer.maskId(operator.tenantId()),
+          LogSanitizer.maskId(id));
+    }
+  }
+
+  @Override
+  public CreditReceipt receiveCredit(
+      Operator operator, List<String> saleIds, PaymentMethod method) {
+    if (method == null || method == PaymentMethod.CREDIARIO) {
+      throw new BusinessException("Informe como o cliente pagou.");
+    }
+    List<String> ids = saleIds == null ? List.of() : saleIds.stream().distinct().toList();
+    if (ids.isEmpty() || ids.size() > MAX_SALES) {
+      throw new BusinessException("Escolha de 1 a " + MAX_SALES + " vendas para receber.");
+    }
+    String cashSessionId =
+        cashSessions
+            .findOpen(operator.tenantId(), operator.userId())
+            .map(CashSession::getId)
+            .orElse(null);
+    if (cashSessionId == null && !operator.role().managesStore()) {
+      throw new BusinessException("Abra o caixa para receber o fiado.");
+    }
+    List<Sale> open = new ArrayList<>();
+    for (String id : ids) {
+      open.add(openSale(operator, id));
+    }
+    LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneId.systemDefault()));
+    List<Double> received = new ArrayList<>();
+    for (Sale sale : open) {
+      CreditPayment payment =
+          new CreditPayment(
+              sale.getOpenCredit(),
+              method,
+              now,
+              operator.userId(),
+              operator.username(),
+              cashSessionId);
+      if (sales.settleCredit(sale, payment)) {
+        received.add(payment.amount());
+      }
+    }
+    if (received.isEmpty()) {
+      throw new BusinessException("Este fiado acabou de mudar. Confira o valor de novo.");
+    }
+    double amount = Money.sum(received.stream());
+    if (log.isInfoEnabled()) {
+      log.info(
+          "Fiado recebido: tenantId={} operador={} vendas={} valor={} forma={}",
+          LogSanitizer.maskId(operator.tenantId()),
+          LogSanitizer.maskId(operator.userId()),
+          received.size(),
+          amount,
+          method);
+    }
+    return new CreditReceipt(amount, received.size());
+  }
+
+  private Sale openSale(Operator operator, String id) {
+    Sale sale =
+        sales
+            .findById(id)
+            .filter(found -> operator.tenantId().equals(found.getTenantId()))
+            .orElseThrow(() -> new ResourceNotFoundException("Venda", "id", id));
+    if (sale.getOpenCredit() <= 0) {
+      throw new BusinessException("Uma das vendas já foi recebida. Atualize a lista e confira.");
+    }
+    return sale;
+  }
+
+  private CustomerAccount account(Customer customer) {
+    List<Sale> open = sales.findOpenCreditByCustomer(customer.tenantId(), customer.id());
+    return new CustomerAccount(customer, open, Money.sum(open.stream().map(Sale::getOpenCredit)));
+  }
+
+  private Customer find(Operator operator, String id) {
+    return customers
+        .find(id, operator.tenantId())
+        .orElseThrow(() -> new ResourceNotFoundException("Cliente", "id", id));
+  }
+
+  private void requireUnique(Customer customer) {
+    Optional<Customer> same =
+        customer.phone() == null
+            ? Optional.empty()
+            : directory.match(customer.tenantId(), customer.name(), customer.phone());
+    if (same.isPresent() && !same.get().id().equals(customer.id())) {
+      throw new BusinessException(
+          "Este telefone já é do cliente " + same.get().name() + ". Use o cadastro que já existe.");
+    }
+  }
+
+  private static Customer fromDraft(
+      String id, String tenantId, CustomerDraft draft, Instant createdAt, Instant updatedAt) {
+    return new Customer(
+            id,
+            tenantId,
+            CustomerDirectory.clean(draft.name()),
+            PhoneNumber.digits(draft.phone()),
+            document(draft.document()),
+            draft.notes() == null || draft.notes().isBlank() ? null : draft.notes().trim(),
+            createdAt,
+            updatedAt)
+        .validated();
+  }
+
+  private static String document(String value) {
+    if (value == null) {
+      return null;
+    }
+    String document = value.toUpperCase(Locale.ROOT).replaceAll("[^0-9A-Z]", "");
+    return document.isEmpty() ? null : document;
+  }
+}

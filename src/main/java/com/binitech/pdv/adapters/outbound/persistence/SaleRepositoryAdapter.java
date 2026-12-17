@@ -4,7 +4,10 @@ import com.binitech.pdv.adapters.outbound.persistence.document.SaleDocument;
 import com.binitech.pdv.adapters.outbound.persistence.mapper.PersistenceMapper;
 import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataSaleRepository;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
+import com.binitech.pdv.domain.CreditPayment;
 import com.binitech.pdv.domain.Sale;
+import com.binitech.pdv.utils.enums.PaymentMethod;
+import com.binitech.pdv.utils.enums.SaleStatus;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -24,6 +27,10 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
   private static final Sort NEWEST_FIRST =
       Sort.by(Sort.Order.desc(FIELD_TIMESTAMP), Sort.Order.desc("_id"));
   private static final String FIELD_RETURNS_VERSION = "returnsVersion";
+  private static final String FIELD_TENANT_ID = "tenantId";
+  private static final String FIELD_CUSTOMER_ID = "customerId";
+  private static final String FIELD_PAYMENT_METHOD = "payments.method";
+  private static final String FIELD_PAID = "paid";
   private static final String FIELD_RETURNS_FISCAL_PENDING = "returns.fiscalPending";
 
   private final SpringDataSaleRepository repository;
@@ -77,7 +84,7 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
         Query.query(
             Criteria.where("_id")
                 .is(id)
-                .and("tenantId")
+                .and(FIELD_TENANT_ID)
                 .is(tenantId)
                 .and("reviewReason")
                 .ne(null)
@@ -88,11 +95,85 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
   }
 
   @Override
+  public List<Sale> findOpenCreditByCustomer(String tenantId, String customerId) {
+    Query query =
+        Query.query(
+                openCredit()
+                    .and(FIELD_TENANT_ID)
+                    .is(tenantId)
+                    .and(FIELD_CUSTOMER_ID)
+                    .is(customerId))
+            .with(Sort.by(Sort.Direction.ASC, FIELD_TIMESTAMP));
+    return mongo.find(query, SaleDocument.class).stream()
+        .map(mapper::toDomain)
+        .filter(sale -> sale.getOpenCredit() > 0)
+        .toList();
+  }
+
+  @Override
+  public List<Sale> findCreditSalesWithoutCustomer(int limit) {
+    Query query =
+        Query.query(
+                Criteria.where(FIELD_PAYMENT_METHOD)
+                    .is(PaymentMethod.CREDIARIO.name())
+                    .and(FIELD_CUSTOMER_ID)
+                    .is(null)
+                    .and("customerName")
+                    .regex("\\S"))
+            .with(Sort.by(Sort.Direction.DESC, FIELD_TIMESTAMP))
+            .limit(limit);
+    return mongo.find(query, SaleDocument.class).stream().map(mapper::toDomain).toList();
+  }
+
+  @Override
+  public boolean linkCustomer(String id, String tenantId, String customerId) {
+    Query query =
+        Query.query(
+            Criteria.where("_id")
+                .is(id)
+                .and(FIELD_TENANT_ID)
+                .is(tenantId)
+                .and(FIELD_CUSTOMER_ID)
+                .is(null));
+    return mongo
+            .updateFirst(query, Update.update(FIELD_CUSTOMER_ID, customerId), SaleDocument.class)
+            .getModifiedCount()
+        == 1;
+  }
+
+  @Override
+  public boolean settleCredit(Sale sale, CreditPayment payment) {
+    Query query =
+        Query.query(
+            openCredit()
+                .and("_id")
+                .is(sale.getId())
+                .and(FIELD_TENANT_ID)
+                .is(sale.getTenantId())
+                .andOperator(returnsVersion(sale.getReturnsVersion())));
+    Update update =
+        Update.update(FIELD_PAID, true).set("creditPayment", mapper.toDocument(payment));
+    return mongo.updateFirst(query, update, SaleDocument.class).getModifiedCount() == 1;
+  }
+
+  private static Criteria openCredit() {
+    return Criteria.where(FIELD_PAYMENT_METHOD)
+        .is(PaymentMethod.CREDIARIO.name())
+        .and(FIELD_PAID)
+        .is(false)
+        .and("status")
+        .ne(SaleStatus.RETURNED.name());
+  }
+
+  private static Criteria returnsVersion(int expected) {
+    return expected == 0
+        ? Criteria.where(FIELD_RETURNS_VERSION).in(null, 0)
+        : Criteria.where(FIELD_RETURNS_VERSION).is(expected);
+  }
+
+  @Override
   public boolean appendReturn(Sale sale, int expectedReturnsVersion) {
-    Criteria version =
-        expectedReturnsVersion == 0
-            ? Criteria.where(FIELD_RETURNS_VERSION).in(null, 0)
-            : Criteria.where(FIELD_RETURNS_VERSION).is(expectedReturnsVersion);
+    Criteria version = returnsVersion(expectedReturnsVersion);
     Query query = Query.query(Criteria.where("_id").is(sale.getId()).andOperator(version));
     Update update =
         new Update()
@@ -108,11 +189,12 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
   public List<Sale> findForCashSession(String tenantId, String cashSessionId) {
     Query query =
         Query.query(
-            Criteria.where("tenantId")
+            Criteria.where(FIELD_TENANT_ID)
                 .is(tenantId)
                 .orOperator(
                     Criteria.where("cashSessionId").is(cashSessionId),
-                    Criteria.where("returns.cashSessionId").is(cashSessionId)));
+                    Criteria.where("returns.cashSessionId").is(cashSessionId),
+                    Criteria.where("creditPayment.cashSessionId").is(cashSessionId)));
     return mongo.find(query, SaleDocument.class).stream().map(mapper::toDomain).toList();
   }
 

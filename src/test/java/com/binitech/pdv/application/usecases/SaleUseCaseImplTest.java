@@ -423,6 +423,7 @@ class SaleUseCaseImplTest {
       sale.setUserId("user1");
       sale.setTenantId("tenant1");
       sale.setPaid(false);
+      sale.setPayments(List.of(new Payment(PaymentMethod.CREDIARIO, 30.0)));
 
       when(saleRepository.findById("s1")).thenReturn(Optional.of(sale));
       when(saleRepository.save(any(Sale.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -430,6 +431,8 @@ class SaleUseCaseImplTest {
       Sale result = saleUseCase.markAsPaid("s1", "user1", "tenant1", Role.OPERATOR);
 
       assertTrue(result.isPaid());
+      assertEquals(30.0, result.getCreditPayment().amount());
+      assertEquals("user1", result.getCreditPayment().receivedBy());
     }
 
     @Test

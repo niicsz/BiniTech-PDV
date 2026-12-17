@@ -29,4 +29,5 @@ public class ApprovalDocument {
   private Instant expiresAt;
   private Instant usedAt;
   private String saleId;
+  private String customerName;
 }

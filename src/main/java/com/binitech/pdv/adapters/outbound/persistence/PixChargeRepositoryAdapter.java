@@ -111,12 +111,15 @@ public class PixChargeRepositoryAdapter implements PixChargeRepositoryPort {
         .customerName(sale.getCustomerName())
         .customerPhone(sale.getCustomerPhone())
         .customerCpf(sale.getCustomerCpf())
+        .customerId(sale.getCustomerId())
         .discount(sale.getDiscount())
         .surcharge(sale.getSurcharge())
         .skipStockValidation(sale.isSkipStockValidation())
         .preSaleId(sale.getPreSaleId())
         .approvalId(sale.getApprovalId())
         .approvedBy(sale.getApprovedBy())
+        .creditApprovalId(sale.getCreditApprovalId())
+        .creditApprovedBy(sale.getCreditApprovedBy())
         .build();
   }
 
@@ -169,12 +172,15 @@ public class PixChargeRepositoryAdapter implements PixChargeRepositoryPort {
     sale.setCustomerName(request.getCustomerName());
     sale.setCustomerPhone(request.getCustomerPhone());
     sale.setCustomerCpf(request.getCustomerCpf());
+    sale.setCustomerId(request.getCustomerId());
     sale.setDiscount(request.getDiscount());
     sale.setSurcharge(request.getSurcharge());
     sale.setSkipStockValidation(request.isSkipStockValidation());
     sale.setPreSaleId(request.getPreSaleId());
     sale.setApprovalId(request.getApprovalId());
     sale.setApprovedBy(request.getApprovedBy());
+    sale.setCreditApprovalId(request.getCreditApprovalId());
+    sale.setCreditApprovedBy(request.getCreditApprovedBy());
     return sale;
   }
 }

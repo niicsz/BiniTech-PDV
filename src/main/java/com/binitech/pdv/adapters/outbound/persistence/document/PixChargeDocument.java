@@ -47,12 +47,15 @@ public class PixChargeDocument {
     private String customerName;
     private String customerPhone;
     private String customerCpf;
+    private String customerId;
     private double discount;
     private double surcharge;
     private boolean skipStockValidation;
     private String preSaleId;
     private String approvalId;
     private String approvedBy;
+    private String creditApprovalId;
+    private String creditApprovedBy;
   }
 
   @Data

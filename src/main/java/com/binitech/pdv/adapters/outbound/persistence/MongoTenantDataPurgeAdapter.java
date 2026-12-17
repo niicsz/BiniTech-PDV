@@ -5,6 +5,7 @@ import com.binitech.pdv.adapters.outbound.persistence.document.ApprovalDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.ApprovalSettingsDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.CashSessionDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.CheckoutSessionDocument;
+import com.binitech.pdv.adapters.outbound.persistence.document.CustomerDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.DeliveryCouponDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.DeliveryOrderDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.DeliveryStoreDocument;
@@ -33,6 +34,7 @@ public class MongoTenantDataPurgeAdapter implements TenantDataPurgePort {
       List.of(
           CheckoutSessionDocument.class,
           SaleDocument.class,
+          CustomerDocument.class,
           ProductDocument.class,
           ProductImportReceiptDocument.class,
           UserDocument.class,

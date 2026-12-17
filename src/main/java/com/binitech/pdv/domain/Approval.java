@@ -18,7 +18,8 @@ public record Approval(
     Instant createdAt,
     Instant expiresAt,
     Instant usedAt,
-    String saleId) {
+    String saleId,
+    String customerName) {
 
   public static final Duration VALIDITY = Duration.ofMinutes(15);
   public static final int MAX_DESCRIPTION_LENGTH = 300;
@@ -28,5 +29,12 @@ public record Approval(
         && operatorId.equals(userId)
         && Money.compare(total, saleTotal) == 0
         && Money.compare(saleDiscount, discount) <= 0;
+  }
+
+  public boolean coversCredit(String userId, double credit, String saleCustomerName) {
+    return action == ApprovalAction.CREDIT
+        && operatorId.equals(userId)
+        && Money.compare(credit, total) <= 0
+        && CustomerName.normalize(customerName).equals(CustomerName.normalize(saleCustomerName));
   }
 }

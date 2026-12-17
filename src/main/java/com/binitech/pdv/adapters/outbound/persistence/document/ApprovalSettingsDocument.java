@@ -20,5 +20,6 @@ public class ApprovalSettingsDocument {
   private int discountLimitPercent;
   private boolean guardRemoval;
   private boolean reviewOffline;
+  private Boolean guardCredit;
   private Instant updatedAt;
 }

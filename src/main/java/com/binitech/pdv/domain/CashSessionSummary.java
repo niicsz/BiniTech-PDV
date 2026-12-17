@@ -19,7 +19,12 @@ public record CashSessionSummary(
     double cashRefunds,
     double supplies,
     double withdrawals,
-    double expectedCash) {
+    double expectedCash,
+    Map<PaymentMethod, Double> creditReceived) {
+
+  public double creditReceivedCash() {
+    return creditReceived.getOrDefault(PaymentMethod.CASH, 0.0);
+  }
 
   public static CashSessionSummary of(CashSession session, List<Sale> sales) {
     int count = 0;
@@ -28,6 +33,7 @@ public record CashSessionSummary(
     BigDecimal surcharge = BigDecimal.ZERO;
     BigDecimal refunds = BigDecimal.ZERO;
     Map<PaymentMethod, BigDecimal> byMethod = new EnumMap<>(PaymentMethod.class);
+    Map<PaymentMethod, BigDecimal> credit = new EnumMap<>(PaymentMethod.class);
     for (Sale sale : sales) {
       if (Objects.equals(sale.getCashSessionId(), session.getId())) {
         count++;
@@ -35,6 +41,12 @@ public record CashSessionSummary(
         discount = discount.add(Money.of(sale.getDiscount()));
         surcharge = surcharge.add(Money.of(sale.getSurcharge()));
         addPayments(sale, byMethod);
+      }
+      CreditPayment received = sale.getCreditPayment();
+      if (received != null
+          && received.method() != null
+          && Objects.equals(received.cashSessionId(), session.getId())) {
+        credit.merge(received.method(), Money.of(received.amount()), BigDecimal::add);
       }
       for (SaleReturn saleReturn : sale.getReturns()) {
         if (Objects.equals(saleReturn.getCashSessionId(), session.getId())
@@ -49,22 +61,28 @@ public record CashSessionSummary(
     BigDecimal expected =
         Money.of(session.getOpeningAmount())
             .add(cash)
+            .add(credit.getOrDefault(PaymentMethod.CASH, BigDecimal.ZERO))
             .add(supplies)
             .subtract(withdrawals)
             .subtract(refunds);
-    Map<PaymentMethod, Double> received = new EnumMap<>(PaymentMethod.class);
-    byMethod.forEach((method, amount) -> received.put(method, amount.doubleValue()));
     return new CashSessionSummary(
         count,
         total.doubleValue(),
         discount.doubleValue(),
         surcharge.doubleValue(),
-        received,
+        amounts(byMethod),
         cash.doubleValue(),
         refunds.doubleValue(),
         supplies.doubleValue(),
         withdrawals.doubleValue(),
-        expected.doubleValue());
+        expected.doubleValue(),
+        amounts(credit));
+  }
+
+  private static Map<PaymentMethod, Double> amounts(Map<PaymentMethod, BigDecimal> totals) {
+    Map<PaymentMethod, Double> amounts = new EnumMap<>(PaymentMethod.class);
+    totals.forEach((method, amount) -> amounts.put(method, amount.doubleValue()));
+    return amounts;
   }
 
   private static void addPayments(Sale sale, Map<PaymentMethod, BigDecimal> byMethod) {

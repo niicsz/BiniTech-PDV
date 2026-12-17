@@ -79,18 +79,18 @@ class ApprovalUseCaseImplTest {
 
   private void turnOn() {
     useCase.savePin(MANAGER, PIN);
-    useCase.updateSettings(MANAGER, new SettingsUpdate(true, 10, true, true));
+    useCase.updateSettings(MANAGER, new SettingsUpdate(true, 10, true, true, null));
   }
 
   private static ApprovalRequest discount(String pin, double total, double discount) {
-    return new ApprovalRequest(ApprovalAction.DISCOUNT, "g1", pin, total, discount, null);
+    return new ApprovalRequest(ApprovalAction.DISCOUNT, "g1", pin, total, discount, null, null);
   }
 
   @Test
   @DisplayName("Começa desligada e só liga depois de algum administrador ter PIN")
   void needsPinToTurnOn() {
     assertThat(useCase.settings(OPERATOR).settings().enabled()).isFalse();
-    SettingsUpdate on = new SettingsUpdate(true, 10, true, true);
+    SettingsUpdate on = new SettingsUpdate(true, 10, true, true, null);
     assertThatThrownBy(() -> useCase.updateSettings(MANAGER, on))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("Cadastre o seu PIN");
@@ -106,7 +106,7 @@ class ApprovalUseCaseImplTest {
   @Test
   @DisplayName("Operador não muda regra, não cadastra PIN e não vê o histórico")
   void operatorCannotManage() {
-    SettingsUpdate off = new SettingsUpdate(false, 100, false, false);
+    SettingsUpdate off = new SettingsUpdate(false, 100, false, false, null);
     LocalDate today = LocalDate.of(2026, 12, 16);
     assertThatThrownBy(() -> useCase.updateSettings(OPERATOR, off))
         .isInstanceOf(PermissionDeniedException.class);
@@ -148,7 +148,8 @@ class ApprovalUseCaseImplTest {
     Approval approval =
         useCase.approve(
             OPERATOR,
-            new ApprovalRequest(ApprovalAction.REMOVE_ITEM, "g1", PIN, 0, 0, "2 x Arroz 5kg"));
+            new ApprovalRequest(
+                ApprovalAction.REMOVE_ITEM, "g1", PIN, 0, 0, "2 x Arroz 5kg", null));
 
     assertThat(approval.usedAt()).isEqualTo(NOW);
     assertThat(approval.expiresAt()).isNull();
@@ -195,7 +196,7 @@ class ApprovalUseCaseImplTest {
   void otherTenantManager() {
     turnOn();
     ApprovalRequest request =
-        new ApprovalRequest(ApprovalAction.DISCOUNT, "g9", PIN, 100, 25, null);
+        new ApprovalRequest(ApprovalAction.DISCOUNT, "g9", PIN, 100, 25, null, null);
     assertThatThrownBy(() -> useCase.approve(OPERATOR, request)).hasMessage("PIN incorreto.");
   }
 
@@ -244,5 +245,36 @@ class ApprovalUseCaseImplTest {
     assertThat(useCase.list(MANAGER, dia16, dia16)).isEmpty();
     LocalDate longAgo = dia16.minusDays(31);
     assertThatThrownBy(() -> useCase.list(MANAGER, longAgo, dia16)).hasMessageContaining("31 dias");
+  }
+
+  @Test
+  @DisplayName("Liberação de fiado exige cliente e valor, e vale por tempo limitado")
+  void approvesCredit() {
+    turnOn();
+    ApprovalRequest noCustomer =
+        new ApprovalRequest(ApprovalAction.CREDIT, "g1", PIN, 60, 0, null, " ");
+    ApprovalRequest noAmount =
+        new ApprovalRequest(ApprovalAction.CREDIT, "g1", PIN, 0, 0, null, "Maria");
+    assertThatThrownBy(() -> useCase.approve(OPERATOR, noCustomer))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> useCase.approve(OPERATOR, noAmount))
+        .isInstanceOf(BusinessException.class);
+
+    Approval approval =
+        useCase.approve(
+            OPERATOR, new ApprovalRequest(ApprovalAction.CREDIT, "g1", PIN, 60, 0, null, "Maria"));
+    assertThat(approval.customerName()).isEqualTo("Maria");
+    assertThat(approval.usedAt()).isNull();
+    assertThat(approval.expiresAt()).isNotNull();
+  }
+
+  @Test
+  @DisplayName("A regra do fiado vem ligada e só muda quando a tela manda o campo")
+  void creditRuleStaysAsItWas() {
+    turnOn();
+    assertThat(useCase.settings(MANAGER).settings().guardCredit()).isTrue();
+    useCase.updateSettings(MANAGER, new SettingsUpdate(true, 10, true, true, false));
+    useCase.updateSettings(MANAGER, new SettingsUpdate(true, 20, true, true, null));
+    assertThat(useCase.settings(MANAGER).settings().guardCredit()).isFalse();
   }
 }
