@@ -44,6 +44,7 @@ public class SaleDocument {
   private String customerName;
   private String customerPhone;
   private String customerCpf;
+  private String customerId;
   private boolean fiscalPending;
   private boolean paid;
   private List<SaleReturnDocument> returns;
@@ -61,7 +62,23 @@ public class SaleDocument {
   private boolean offline;
   private String approvalId;
   private String approvedBy;
+  private String creditApprovalId;
+  private String creditApprovedBy;
+  private CreditPayment creditPayment;
   private String reviewReason;
   private String reviewedBy;
   private Instant reviewedAt;
+
+  @Data
+  @Builder
+  @NoArgsConstructor
+  @AllArgsConstructor
+  public static class CreditPayment {
+    private double amount;
+    private String method;
+    private LocalDateTime receivedAt;
+    private String receivedBy;
+    private String receivedByName;
+    private String cashSessionId;
+  }
 }

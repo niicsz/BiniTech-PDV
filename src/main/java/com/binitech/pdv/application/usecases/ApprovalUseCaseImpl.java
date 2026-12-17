@@ -84,6 +84,9 @@ public class ApprovalUseCaseImpl implements ApprovalUseCasePort {
                 changes.discountLimitPercent(),
                 changes.guardRemoval(),
                 changes.reviewOffline(),
+                changes.guardCredit() == null
+                    ? approvals.findSettings(actor.tenantId()).guardCredit()
+                    : changes.guardCredit(),
                 clock.instant())
             .validated();
     if (settings.enabled() && settings(actor).managers().isEmpty()) {
@@ -125,6 +128,7 @@ public class ApprovalUseCaseImpl implements ApprovalUseCasePort {
             || Money.compare(request.discount(), request.total()) >= 0)) {
       throw new BusinessException("Informe um desconto maior que zero e menor que o total.");
     }
+    String customerName = creditCustomer(request);
     User manager = verifyPin(actor, request.managerId(), request.pin());
     Instant now = clock.instant();
     Approval approval =
@@ -140,9 +144,10 @@ public class ApprovalUseCaseImpl implements ApprovalUseCasePort {
             discount ? Money.round(request.discount()) : 0,
             description(request.description()),
             now,
-            discount ? now.plus(Approval.VALIDITY) : null,
-            discount ? null : now,
-            null);
+            request.action().belongsToSale() ? now.plus(Approval.VALIDITY) : null,
+            request.action().belongsToSale() ? null : now,
+            null,
+            customerName);
     approvals.insert(approval);
     if (log.isInfoEnabled()) {
       log.info(
@@ -152,6 +157,17 @@ public class ApprovalUseCaseImpl implements ApprovalUseCasePort {
           LogSanitizer.maskId(manager.getId()));
     }
     return approval;
+  }
+
+  private static String creditCustomer(ApprovalRequest request) {
+    if (request.action() != ApprovalAction.CREDIT) {
+      return null;
+    }
+    String customerName = CustomerDirectory.clean(request.customerName());
+    if (customerName == null || Money.compare(request.total(), 0) <= 0) {
+      throw new BusinessException("Informe o cliente e o valor do fiado.");
+    }
+    return customerName;
   }
 
   private User verifyPin(Actor actor, String managerId, String pin) {
@@ -201,7 +217,7 @@ public class ApprovalUseCaseImpl implements ApprovalUseCasePort {
     Instant now = clock.instant();
     Instant oldest = now.minus(OFFLINE_MAX_AGE_DAYS, ChronoUnit.DAYS);
     for (OfflineRemoval removal : removals) {
-      if (removal.action() == null || removal.action() == ApprovalAction.DISCOUNT) {
+      if (removal.action() == null || removal.action().belongsToSale()) {
         throw new BusinessException("Só a retirada de item pode ser registrada sem internet.");
       }
       Instant at = removal.at() == null || removal.at().isAfter(now) ? now : removal.at();
@@ -220,6 +236,7 @@ public class ApprovalUseCaseImpl implements ApprovalUseCasePort {
               at.isBefore(oldest) ? oldest : at,
               null,
               now,
+              null,
               null));
     }
   }

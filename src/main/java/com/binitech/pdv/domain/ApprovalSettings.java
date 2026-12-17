@@ -10,13 +10,14 @@ public record ApprovalSettings(
     int discountLimitPercent,
     boolean guardRemoval,
     boolean reviewOffline,
+    boolean guardCredit,
     Instant updatedAt) {
 
   public static final int DEFAULT_LIMIT_PERCENT = 10;
   private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
   public static ApprovalSettings defaults(String tenantId) {
-    return new ApprovalSettings(tenantId, false, DEFAULT_LIMIT_PERCENT, true, true, null);
+    return new ApprovalSettings(tenantId, false, DEFAULT_LIMIT_PERCENT, true, true, true, null);
   }
 
   public ApprovalSettings validated() {

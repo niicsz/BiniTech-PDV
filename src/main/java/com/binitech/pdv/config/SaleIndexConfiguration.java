@@ -52,6 +52,19 @@ public class SaleIndexConfiguration {
                     .named("uniq_tenantId_clientSaleId"));
   }
 
+  @Bean
+  ApplicationRunner ensureSaleCustomerIndex(MongoTemplate mongo) {
+    return arguments ->
+        mongo
+            .indexOps(SaleDocument.class)
+            .createIndex(
+                new Index()
+                    .on(TENANT_ID, Sort.Direction.ASC)
+                    .on("customerId", Sort.Direction.ASC)
+                    .partial(PartialIndexFilter.of(Criteria.where("customerId").exists(true)))
+                    .named("idx_tenantId_customerId"));
+  }
+
   static boolean coversTenantPeriod(IndexInfo index) {
     List<String> keys = index.getIndexFields().stream().map(IndexField::getKey).toList();
     return keys.size() >= 2 && TENANT_ID.equals(keys.get(0)) && "timestamp".equals(keys.get(1));

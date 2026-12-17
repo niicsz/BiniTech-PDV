@@ -49,7 +49,8 @@ public class ApprovalController implements ApprovalsApi {
             dto.getEnabled(),
             dto.getDiscountLimitPercent(),
             dto.getGuardRemoval(),
-            dto.getReviewOffline());
+            dto.getReviewOffline(),
+            dto.getGuardCredit());
     return ResponseEntity.ok(toDto(approvals.updateSettings(actor(), changes)));
   }
 
@@ -70,7 +71,8 @@ public class ApprovalController implements ApprovalsApi {
                 dto.getPin(),
                 dto.getTotal() == null ? 0 : dto.getTotal(),
                 dto.getDiscount() == null ? 0 : dto.getDiscount(),
-                dto.getDescription()));
+                dto.getDescription(),
+                dto.getCustomerName()));
     return ResponseEntity.status(HttpStatus.CREATED).body(toDto(approval));
   }
 
@@ -112,6 +114,7 @@ public class ApprovalController implements ApprovalsApi {
         .discountLimitPercent(view.settings().discountLimitPercent())
         .guardRemoval(view.settings().guardRemoval())
         .reviewOffline(view.settings().reviewOffline())
+        .guardCredit(view.settings().guardCredit())
         .ownPin(view.ownPin())
         .managers(
             view.managers().stream()
@@ -131,7 +134,8 @@ public class ApprovalController implements ApprovalsApi {
         .createdAt(time(approval.createdAt()))
         .expiresAt(time(approval.expiresAt()))
         .usedAt(time(approval.usedAt()))
-        .saleId(approval.saleId());
+        .saleId(approval.saleId())
+        .customerName(approval.customerName());
   }
 
   private static OffsetDateTime time(Instant instant) {

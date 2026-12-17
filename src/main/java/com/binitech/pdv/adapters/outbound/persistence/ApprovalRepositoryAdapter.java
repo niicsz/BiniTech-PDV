@@ -60,6 +60,7 @@ public class ApprovalRepositoryAdapter implements ApprovalRepositoryPort {
                 .discountLimitPercent(settings.discountLimitPercent())
                 .guardRemoval(settings.guardRemoval())
                 .reviewOffline(settings.reviewOffline())
+                .guardCredit(settings.guardCredit())
                 .updatedAt(settings.updatedAt())
                 .build()));
   }
@@ -183,6 +184,7 @@ public class ApprovalRepositoryAdapter implements ApprovalRepositoryPort {
         document.getDiscountLimitPercent(),
         document.isGuardRemoval(),
         document.isReviewOffline(),
+        !Boolean.FALSE.equals(document.getGuardCredit()),
         document.getUpdatedAt());
   }
 
@@ -202,6 +204,7 @@ public class ApprovalRepositoryAdapter implements ApprovalRepositoryPort {
         .expiresAt(approval.expiresAt())
         .usedAt(approval.usedAt())
         .saleId(approval.saleId())
+        .customerName(approval.customerName())
         .build();
   }
 
@@ -220,6 +223,7 @@ public class ApprovalRepositoryAdapter implements ApprovalRepositoryPort {
         document.getCreatedAt(),
         document.getExpiresAt(),
         document.getUsedAt(),
-        document.getSaleId());
+        document.getSaleId(),
+        document.getCustomerName());
   }
 }

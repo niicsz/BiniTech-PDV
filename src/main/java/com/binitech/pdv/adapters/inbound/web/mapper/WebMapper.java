@@ -54,6 +54,8 @@ public interface WebMapper {
   @Mapping(target = "promotionDiscount", ignore = true)
   @Mapping(target = "pricedAt", ignore = true)
   @Mapping(target = "approvedBy", ignore = true)
+  @Mapping(target = "creditApprovedBy", ignore = true)
+  @Mapping(target = "creditPayment", ignore = true)
   @Mapping(target = "reviewReason", ignore = true)
   @Mapping(target = "reviewedBy", ignore = true)
   @Mapping(target = "reviewedAt", ignore = true)

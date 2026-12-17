@@ -18,12 +18,14 @@ import com.binitech.pdv.domain.CashMovement;
 import com.binitech.pdv.domain.CashSession;
 import com.binitech.pdv.domain.CashSessionSummary;
 import com.binitech.pdv.utils.enums.CashMovementType;
+import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.Role;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -96,10 +98,8 @@ public class CashSessionController implements CashSessionsApi {
       dto.openingAmount(null).movements(List.of()).difference(null);
       if (dto.getSummary() != null) {
         dto.getSummary()
-            .receivedByMethod(
-                dto.getSummary().getReceivedByMethod().stream()
-                    .filter(total -> total.getMethod() != PaymentMethodEnum.CASH)
-                    .toList())
+            .receivedByMethod(withoutCash(dto.getSummary().getReceivedByMethod()))
+            .creditReceived(withoutCash(dto.getSummary().getCreditReceived()))
             .cashSales(null)
             .cashRefunds(null)
             .supplies(null)
@@ -108,6 +108,20 @@ public class CashSessionController implements CashSessionsApi {
       }
     }
     return dto;
+  }
+
+  private static List<PaymentTotalDTO> withoutCash(List<PaymentTotalDTO> totals) {
+    return totals.stream().filter(total -> total.getMethod() != PaymentMethodEnum.CASH).toList();
+  }
+
+  private static List<PaymentTotalDTO> totals(Map<PaymentMethod, Double> byMethod) {
+    return byMethod.entrySet().stream()
+        .map(
+            entry ->
+                new PaymentTotalDTO()
+                    .method(PaymentMethodEnum.valueOf(entry.getKey().name()))
+                    .amount(entry.getValue()))
+        .toList();
   }
 
   private boolean blindCount() {
@@ -153,14 +167,8 @@ public class CashSessionController implements CashSessionsApi {
         .salesTotal(summary.salesTotal())
         .discountTotal(summary.discountTotal())
         .surchargeTotal(summary.surchargeTotal())
-        .receivedByMethod(
-            summary.receivedByMethod().entrySet().stream()
-                .map(
-                    entry ->
-                        new PaymentTotalDTO()
-                            .method(PaymentMethodEnum.valueOf(entry.getKey().name()))
-                            .amount(entry.getValue()))
-                .toList())
+        .receivedByMethod(totals(summary.receivedByMethod()))
+        .creditReceived(totals(summary.creditReceived()))
         .cashSales(summary.cashSales())
         .cashRefunds(summary.cashRefunds())
         .supplies(summary.supplies())

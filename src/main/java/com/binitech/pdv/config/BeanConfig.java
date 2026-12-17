@@ -7,6 +7,7 @@ import com.binitech.pdv.application.ports.inbound.ApprovalUseCasePort;
 import com.binitech.pdv.application.ports.inbound.AuthUseCasePort;
 import com.binitech.pdv.application.ports.inbound.BillingUseCasePort;
 import com.binitech.pdv.application.ports.inbound.CashSessionUseCasePort;
+import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort;
 import com.binitech.pdv.application.ports.inbound.DataRetentionUseCasePort;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort;
 import com.binitech.pdv.application.ports.inbound.PasswordResetUseCasePort;
@@ -27,6 +28,7 @@ import com.binitech.pdv.application.ports.outbound.ApprovalRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.AuthenticationGateway;
 import com.binitech.pdv.application.ports.outbound.CashSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.CustomerRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryCouponRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryOrderRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryStoreRepositoryPort;
@@ -52,6 +54,8 @@ import com.binitech.pdv.application.usecases.ApprovalUseCaseImpl;
 import com.binitech.pdv.application.usecases.AuthUseCaseImpl;
 import com.binitech.pdv.application.usecases.BillingUseCaseImpl;
 import com.binitech.pdv.application.usecases.CashSessionUseCaseImpl;
+import com.binitech.pdv.application.usecases.CustomerDirectory;
+import com.binitech.pdv.application.usecases.CustomerUseCaseImpl;
 import com.binitech.pdv.application.usecases.DataRetentionUseCaseImpl;
 import com.binitech.pdv.application.usecases.DeliveryUseCaseImpl;
 import com.binitech.pdv.application.usecases.PasswordResetUseCaseImpl;
@@ -122,6 +126,7 @@ public class BeanConfig {
       CashSessionRepositoryPort cashSessionRepositoryPort,
       PreSaleRepositoryPort preSaleRepositoryPort,
       PromotionRepositoryPort promotionRepositoryPort,
+      CustomerDirectory customerDirectory,
       ApprovalRepositoryPort approvalRepositoryPort) {
     log.info("Configurando SaleUseCasePort");
     return new SaleUseCaseImpl(
@@ -133,7 +138,27 @@ public class BeanConfig {
         new SaleUseCaseImpl.Extras(
             preSaleRepositoryPort,
             promotionRepositoryPort,
-            new SaleApprovalGuard(approvalRepositoryPort, Clock.systemUTC())));
+            new SaleApprovalGuard(approvalRepositoryPort, Clock.systemUTC()),
+            customerDirectory));
+  }
+
+  @Bean
+  public CustomerDirectory customerDirectory(CustomerRepositoryPort customerRepositoryPort) {
+    return new CustomerDirectory(customerRepositoryPort, Clock.systemUTC());
+  }
+
+  @Bean
+  public CustomerUseCasePort customerUseCasePort(
+      CustomerRepositoryPort customerRepositoryPort,
+      SaleRepositoryPort saleRepositoryPort,
+      CashSessionRepositoryPort cashSessionRepositoryPort,
+      CustomerDirectory customerDirectory) {
+    return new CustomerUseCaseImpl(
+        customerRepositoryPort,
+        saleRepositoryPort,
+        cashSessionRepositoryPort,
+        customerDirectory,
+        Clock.systemUTC());
   }
 
   @Bean

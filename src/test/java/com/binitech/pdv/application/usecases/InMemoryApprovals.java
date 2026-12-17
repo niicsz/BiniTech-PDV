@@ -122,6 +122,7 @@ class InMemoryApprovals implements ApprovalRepositoryPort {
         a.createdAt(),
         a.expiresAt(),
         usedAt,
-        saleId);
+        saleId,
+        a.customerName());
   }
 }

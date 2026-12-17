@@ -32,6 +32,7 @@ public class Sale {
   private String customerName;
   private String customerPhone;
   private String customerCpf;
+  private String customerId;
   private boolean fiscalPending;
   private boolean skipStockValidation;
   private boolean agreedPrices;
@@ -53,6 +54,9 @@ public class Sale {
   private boolean offline;
   private String approvalId;
   private String approvedBy;
+  private String creditApprovalId;
+  private String creditApprovedBy;
+  private CreditPayment creditPayment;
   private String reviewReason;
   private String reviewedBy;
   private Instant reviewedAt;
@@ -82,6 +86,22 @@ public class Sale {
     return !paid
         && payments != null
         && payments.stream().anyMatch(p -> p.getMethod() == PaymentMethod.CREDIARIO);
+  }
+
+  public double creditAmount() {
+    return payments == null
+        ? 0
+        : Money.sum(
+            payments.stream()
+                .filter(payment -> payment.getMethod() == PaymentMethod.CREDIARIO)
+                .map(Payment::getAmount));
+  }
+
+  public double getOpenCredit() {
+    if (!hasOpenCrediario() || getStatus() == SaleStatus.RETURNED) {
+      return 0;
+    }
+    return Math.max(0, Money.of(creditAmount()).subtract(Money.of(returnedAmount)).doubleValue());
   }
 
   public SaleReturn registerReturn(
@@ -414,6 +434,38 @@ public class Sale {
 
   public void setCustomerPhone(String customerPhone) {
     this.customerPhone = customerPhone;
+  }
+
+  public String getCustomerId() {
+    return customerId;
+  }
+
+  public void setCustomerId(String customerId) {
+    this.customerId = customerId;
+  }
+
+  public String getCreditApprovalId() {
+    return creditApprovalId;
+  }
+
+  public void setCreditApprovalId(String creditApprovalId) {
+    this.creditApprovalId = creditApprovalId;
+  }
+
+  public String getCreditApprovedBy() {
+    return creditApprovedBy;
+  }
+
+  public void setCreditApprovedBy(String creditApprovedBy) {
+    this.creditApprovedBy = creditApprovedBy;
+  }
+
+  public CreditPayment getCreditPayment() {
+    return creditPayment;
+  }
+
+  public void setCreditPayment(CreditPayment creditPayment) {
+    this.creditPayment = creditPayment;
   }
 
   public String getCustomerCpf() {

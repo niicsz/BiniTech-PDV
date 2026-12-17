@@ -17,7 +17,11 @@ public interface ApprovalUseCasePort {
   record SettingsView(ApprovalSettings settings, List<Manager> managers, boolean ownPin) {}
 
   record SettingsUpdate(
-      boolean enabled, int discountLimitPercent, boolean guardRemoval, boolean reviewOffline) {}
+      boolean enabled,
+      int discountLimitPercent,
+      boolean guardRemoval,
+      boolean reviewOffline,
+      Boolean guardCredit) {}
 
   record ApprovalRequest(
       ApprovalAction action,
@@ -25,7 +29,8 @@ public interface ApprovalUseCasePort {
       String pin,
       double total,
       double discount,
-      String description) {}
+      String description,
+      String customerName) {}
 
   record OfflineRemoval(String id, ApprovalAction action, String description, Instant at) {}
 

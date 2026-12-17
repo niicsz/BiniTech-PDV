@@ -76,7 +76,7 @@ class SaleApprovalTest {
               saved.setId("s1");
               return saved;
             });
-    approvals.saveSettings(new ApprovalSettings("t1", true, 10, true, true, null));
+    approvals.saveSettings(new ApprovalSettings("t1", true, 10, true, true, true, null));
   }
 
   private static Sale sale(double discount) {
@@ -114,6 +114,7 @@ class SaleApprovalTest {
             null,
             Instant.now(),
             expiresAt,
+            null,
             null,
             null);
     approvals.insert(approval);
@@ -259,9 +260,128 @@ class SaleApprovalTest {
     assertThat(useCase.createSale(offline(0, 25), "o1", "t1", Role.OPERATOR).getReviewReason())
         .isEqualTo(SaleApprovalGuard.OFFLINE_REASON);
 
-    approvals.saveSettings(new ApprovalSettings("t1", true, 10, true, false, null));
+    approvals.saveSettings(new ApprovalSettings("t1", true, 10, true, false, true, null));
     assertThat(useCase.createSale(offline(0, 25), "o1", "t1", Role.OPERATOR).getReviewReason())
         .isNull();
+  }
+
+  private static Sale credit(double amount, String customer, String approvalId) {
+    Sale sale = sale(0);
+    sale.setPayments(
+        new ArrayList<>(
+            List.of(
+                new Payment(PaymentMethod.CASH, 100.0 - amount),
+                new Payment(PaymentMethod.CREDIARIO, amount))));
+    sale.setCustomerName(customer);
+    sale.setCustomerPhone("11988887777");
+    sale.setCreditApprovalId(approvalId);
+    return sale;
+  }
+
+  private void creditApproval(String id, double amount, String customer, Instant expiresAt) {
+    approvals.insert(
+        new Approval(
+            id,
+            "t1",
+            ApprovalAction.CREDIT,
+            "o1",
+            "caixa1",
+            "g1",
+            "Gabi",
+            amount,
+            0,
+            null,
+            Instant.now(),
+            expiresAt,
+            null,
+            null,
+            customer));
+  }
+
+  private void refused(Sale sale, String userId) {
+    assertThatThrownBy(() -> useCase.createSale(sale, userId, "t1", Role.OPERATOR))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("fiado precisa da liberação do gerente");
+  }
+
+  @Test
+  @DisplayName("Operador só vende no fiado com a liberação, que vale uma vez e para aquele cliente")
+  void creditNeedsApproval() {
+    refused(credit(60, "Maria", null), "o1");
+    refused(credit(60, "Maria", "nao-existe"), "o1");
+
+    creditApproval("f1", 60, "Maria", soon());
+    refused(credit(60.01, "Maria", "f1"), "o1");
+    refused(credit(60, "João", "f1"), "o1");
+    refused(credit(60, "Maria", "f1"), "o2");
+
+    Sale sold = useCase.createSale(credit(60, "  maria ", "f1"), "o1", "t1", Role.OPERATOR);
+    assertThat(sold.getCreditApprovedBy()).isEqualTo("Gabi");
+    assertThat(approvals.find("f1", "t1").orElseThrow().saleId()).isEqualTo("s1");
+    refused(credit(60, "Maria", "f1"), "o1");
+  }
+
+  @Test
+  @DisplayName("Liberação de fiado vencida não vale, e a de desconto não serve para fiado")
+  void creditApprovalIsSpecific() {
+    creditApproval("f1", 60, "Maria", Instant.now().minus(1, ChronoUnit.MINUTES));
+    refused(credit(60, "Maria", "f1"), "o1");
+    approval(100, 60, soon());
+    refused(credit(60, "Maria", "a1"), "o1");
+  }
+
+  @Test
+  @DisplayName("Administrador, venda à vista e loja com a regra desligada não pedem liberação")
+  void creditRuleCanBeOff() {
+    assertThat(useCase.createSale(credit(60, "Maria", "x"), "g1", "t1", Role.TENANT_ADMIN))
+        .extracting(Sale::getCreditApprovalId)
+        .isNull();
+    assertThat(useCase.createSale(sale(0), "o1", "t1", Role.OPERATOR)).isNotNull();
+    approvals.saveSettings(new ApprovalSettings("t1", true, 10, true, true, false, null));
+    assertThat(useCase.createSale(credit(60, "Maria", null), "o1", "t1", Role.OPERATOR))
+        .isNotNull();
+    approvals.saveSettings(new ApprovalSettings("t1", false, 10, true, true, true, null));
+    assertThat(useCase.createSale(credit(60, "Maria", null), "o1", "t1", Role.OPERATOR))
+        .isNotNull();
+  }
+
+  @Test
+  @DisplayName("Fiado recusado devolve a liberação do desconto, sem soltar a do fiado já usada")
+  void refusedCreditReleasesOnlyTheDiscount() {
+    approval(100, 25, soon());
+    creditApproval("f1", 75, "Maria", soon());
+    approvals.markUsed("f1", "t1", Instant.now(), false);
+    Sale sale = credit(75, "Maria", "f1");
+    sale.setPayments(new ArrayList<>(List.of(new Payment(PaymentMethod.CREDIARIO, 75.0))));
+    sale.setDiscount(25);
+    sale.setApprovalId("a1");
+
+    refused(sale, "o1");
+
+    assertThat(approvals.find("a1", "t1").orElseThrow().usedAt()).isNull();
+    assertThat(approvals.find("f1", "t1").orElseThrow().usedAt()).isNotNull();
+  }
+
+  @Test
+  @DisplayName("Venda sem internet no fiado entra sempre, marcada para conferir sem a liberação")
+  void offlineCreditIsReviewed() {
+    Sale unapproved = credit(60, "Maria", null);
+    unapproved.setOffline(true);
+    unapproved.setClientSaleId("c1");
+    unapproved.setTimestamp(LocalDateTime.now(ZoneId.systemDefault()).minusHours(1));
+    unapproved.getItems().getFirst().setUnitPrice(50);
+    assertThat(useCase.createSale(unapproved, "o1", "t1", Role.OPERATOR).getReviewReason())
+        .isEqualTo(SaleApprovalGuard.CREDIT_REASON);
+
+    creditApproval("f1", 60, "Maria", Instant.now().minus(1, ChronoUnit.HOURS));
+    Sale approved = credit(60, "Maria", "f1");
+    approved.setOffline(true);
+    approved.setClientSaleId("c2");
+    approved.setTimestamp(LocalDateTime.now(ZoneId.systemDefault()).minusHours(1));
+    approved.getItems().getFirst().setUnitPrice(50);
+    Sale saved = useCase.createSale(approved, "o1", "t1", Role.OPERATOR);
+    assertThat(saved.getReviewReason()).isEqualTo(SaleApprovalGuard.OFFLINE_REASON);
+    assertThat(saved.getCreditApprovedBy()).isEqualTo("Gabi");
   }
 
   @Test

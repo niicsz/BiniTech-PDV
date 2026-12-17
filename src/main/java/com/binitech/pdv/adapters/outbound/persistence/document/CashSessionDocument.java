@@ -60,5 +60,6 @@ public class CashSessionDocument {
     private double supplies;
     private double withdrawals;
     private double expectedCash;
+    private Map<String, Double> creditReceived;
   }
 }

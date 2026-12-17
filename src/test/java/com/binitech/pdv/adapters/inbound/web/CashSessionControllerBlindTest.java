@@ -59,7 +59,7 @@ class CashSessionControllerBlindTest {
     session.setOpenedAt(LocalDateTime.now());
     session.setMovements(List.of());
     CashSessionSummary summary =
-        new CashSessionSummary(2, 50.0, 0, 0, Map.of(), 30.0, 0, 0, 0, 130.0);
+        new CashSessionSummary(2, 50.0, 0, 0, Map.of(), 30.0, 0, 0, 0, 130.0, Map.of());
     return new CashSessionView(session, summary, 0);
   }
 }

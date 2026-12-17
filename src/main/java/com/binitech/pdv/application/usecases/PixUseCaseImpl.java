@@ -472,12 +472,15 @@ public class PixUseCaseImpl implements PixUseCasePort {
     copy.setCustomerName(source.getCustomerName());
     copy.setCustomerPhone(source.getCustomerPhone());
     copy.setCustomerCpf(source.getCustomerCpf());
+    copy.setCustomerId(source.getCustomerId());
     copy.setDiscount(source.getDiscount());
     copy.setSurcharge(source.getSurcharge());
     copy.setSkipStockValidation(source.isSkipStockValidation());
     copy.setPreSaleId(source.getPreSaleId());
     copy.setApprovalId(source.getApprovalId());
     copy.setApprovedBy(source.getApprovedBy());
+    copy.setCreditApprovalId(source.getCreditApprovalId());
+    copy.setCreditApprovedBy(source.getCreditApprovedBy());
     return copy;
   }
 

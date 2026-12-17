@@ -148,20 +148,33 @@ public class CashSessionRepositoryAdapter implements CashSessionRepositoryPort {
     if (summary == null) {
       return null;
     }
-    Map<String, Double> received = new LinkedHashMap<>();
-    summary.receivedByMethod().forEach((method, amount) -> received.put(method.name(), amount));
     return CashSessionDocument.Summary.builder()
         .salesCount(summary.salesCount())
         .salesTotal(summary.salesTotal())
         .discountTotal(summary.discountTotal())
         .surchargeTotal(summary.surchargeTotal())
-        .receivedByMethod(received)
+        .receivedByMethod(byName(summary.receivedByMethod()))
         .cashSales(summary.cashSales())
         .cashRefunds(summary.cashRefunds())
         .supplies(summary.supplies())
         .withdrawals(summary.withdrawals())
         .expectedCash(summary.expectedCash())
+        .creditReceived(byName(summary.creditReceived()))
         .build();
+  }
+
+  private static Map<String, Double> byName(Map<PaymentMethod, Double> totals) {
+    Map<String, Double> names = new LinkedHashMap<>();
+    totals.forEach((method, amount) -> names.put(method.name(), amount));
+    return names;
+  }
+
+  private static Map<PaymentMethod, Double> byMethod(Map<String, Double> totals) {
+    Map<PaymentMethod, Double> methods = new EnumMap<>(PaymentMethod.class);
+    if (totals != null) {
+      totals.forEach((method, amount) -> methods.put(PaymentMethod.valueOf(method), amount));
+    }
+    return methods;
   }
 
   private static CashSession toDomain(CashSessionDocument document) {
@@ -202,22 +215,17 @@ public class CashSessionRepositoryAdapter implements CashSessionRepositoryPort {
     if (summary == null) {
       return null;
     }
-    Map<PaymentMethod, Double> received = new EnumMap<>(PaymentMethod.class);
-    if (summary.getReceivedByMethod() != null) {
-      summary
-          .getReceivedByMethod()
-          .forEach((method, amount) -> received.put(PaymentMethod.valueOf(method), amount));
-    }
     return new CashSessionSummary(
         summary.getSalesCount(),
         summary.getSalesTotal(),
         summary.getDiscountTotal(),
         summary.getSurchargeTotal(),
-        received,
+        byMethod(summary.getReceivedByMethod()),
         summary.getCashSales(),
         summary.getCashRefunds(),
         summary.getSupplies(),
         summary.getWithdrawals(),
-        summary.getExpectedCash());
+        summary.getExpectedCash(),
+        byMethod(summary.getCreditReceived()));
   }
 }
