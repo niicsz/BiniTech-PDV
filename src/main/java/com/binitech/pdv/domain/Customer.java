@@ -16,7 +16,7 @@ public record Customer(
 
   public static final int MAX_NAME = 120;
   public static final int MAX_NOTES = 300;
-  private static final Pattern DOCUMENT = Pattern.compile("\\d{11}|[0-9A-Z]{12}\\d{2}");
+  private static final Pattern DOCUMENT_FORMAT = Pattern.compile("\\d{11}|[0-9A-Z]{12}\\d{2}");
 
   public Customer validated() {
     if (name == null || name.length() < 2 || name.length() > MAX_NAME) {
@@ -25,7 +25,7 @@ public record Customer(
     if (phone != null && phone.length() != 10 && phone.length() != 11) {
       throw new BusinessException("Telefone inválido. Informe o DDD e o número.");
     }
-    if (document != null && !DOCUMENT.matcher(document).matches()) {
+    if (document != null && !DOCUMENT_FORMAT.matcher(document).matches()) {
       throw new BusinessException("CPF ou CNPJ inválido.");
     }
     if (notes != null && notes.length() > MAX_NOTES) {

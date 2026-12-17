@@ -59,14 +59,15 @@ public class CustomerRepositoryAdapter implements CustomerRepositoryPort {
   @Override
   public List<Customer> search(String tenantId, String term, int limit) {
     Criteria criteria = Criteria.where(TENANT).is(tenantId);
-    String name = CustomerName.normalize(term);
-    if (name.isEmpty() && !term.isBlank()) {
+    String typed = term == null ? "" : term.trim();
+    String name = CustomerName.normalize(typed);
+    if (name.isEmpty() && !typed.isEmpty()) {
       return List.of();
     }
     if (!name.isEmpty()) {
       List<Criteria> options = new ArrayList<>();
       options.add(nameContains(name));
-      String compact = term.toUpperCase(Locale.ROOT).replaceAll("[^0-9A-Z]", "");
+      String compact = typed.toUpperCase(Locale.ROOT).replaceAll("[^0-9A-Z]", "");
       String digits = compact.replaceAll("\\D", "");
       if (digits.length() >= MIN_DIGITS) {
         options.add(Criteria.where(PHONE).regex(digits));
