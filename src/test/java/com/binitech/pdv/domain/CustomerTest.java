@@ -40,6 +40,13 @@ class CustomerTest {
   }
 
   @Test
+  @DisplayName("Nome ausente vira texto vazio, sem erro")
+  void normalizesMissingName() {
+    assertThat(CustomerName.normalize(null)).isEmpty();
+    assertThat(CustomerName.normalize("  Conceição  D'Ávila ")).isEqualTo("conceicao d avila");
+  }
+
+  @Test
   @DisplayName("Recusa nome curto, telefone sem DDD, documento e observação inválidos")
   void validates() {
     assertThat(customer("Ana", "1133334444", "12ABC34501DE35", null).validated()).isNotNull();

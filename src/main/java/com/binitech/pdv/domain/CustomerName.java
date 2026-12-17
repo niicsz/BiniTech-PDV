@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -17,10 +18,7 @@ public final class CustomerName {
   private CustomerName() {}
 
   public static String normalize(String value) {
-    if (value == null) {
-      return "";
-    }
-    return Normalizer.normalize(value, Normalizer.Form.NFD)
+    return Normalizer.normalize(Objects.toString(value, ""), Normalizer.Form.NFD)
         .replaceAll("\\p{M}", "")
         .toLowerCase(Locale.ROOT)
         .replaceAll("[^a-z0-9]++", " ")
