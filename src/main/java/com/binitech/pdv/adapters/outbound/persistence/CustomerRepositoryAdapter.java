@@ -7,6 +7,7 @@ import com.binitech.pdv.domain.CustomerName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
@@ -59,7 +60,7 @@ public class CustomerRepositoryAdapter implements CustomerRepositoryPort {
   @Override
   public List<Customer> search(String tenantId, String term, int limit) {
     Criteria criteria = Criteria.where(TENANT).is(tenantId);
-    String typed = term == null ? "" : term.trim();
+    String typed = Objects.toString(term, "").trim();
     String name = CustomerName.normalize(typed);
     if (name.isEmpty() && !typed.isEmpty()) {
       return List.of();
