@@ -22,10 +22,12 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -112,56 +114,24 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
     if (method == null || method == PaymentMethod.CREDIARIO) {
       throw new BusinessException("Informe como o cliente pagou.");
     }
-    List<String> ids =
-        request.saleIds() == null ? List.of() : request.saleIds().stream().distinct().toList();
-    if (ids.isEmpty() || ids.size() > MAX_SALES) {
-      throw new BusinessException("Escolha de 1 a " + MAX_SALES + " vendas para receber.");
-    }
-    String cashSessionId =
-        cashSessions
-            .findOpen(operator.tenantId(), operator.userId())
-            .map(CashSession::getId)
-            .orElse(null);
-    if (cashSessionId == null && !operator.role().managesStore()) {
-      throw new BusinessException("Abra o caixa para receber o fiado.");
-    }
-    List<Sale> open = new ArrayList<>();
-    for (String id : ids) {
-      open.add(openSale(operator, id, request.requestId()));
-    }
-    open.sort(
-        Comparator.comparing(Sale::getTimestamp, Comparator.nullsLast(Comparator.naturalOrder())));
+    String cashSessionId = cashSessionFor(operator);
+    List<Sale> open = openSales(operator, request);
     BigDecimal owed = Money.of(Money.sum(open.stream().map(Sale::getOpenCredit)));
-    BigDecimal left = request.amount() == null ? owed : Money.of(request.amount());
-    if (left.signum() <= 0) {
-      throw new BusinessException("Informe um valor maior que zero.");
-    }
-    if (left.compareTo(owed) > 0) {
-      throw new BusinessException(
-          "O valor passa do que o cliente deve nestas vendas, que é " + brl(owed) + ".");
-    }
+    BigDecimal asked = amountToReceive(request.amount(), owed);
     LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneId.systemDefault()));
-    List<Double> received = new ArrayList<>();
-    for (Sale sale : open) {
-      BigDecimal part = left.min(Money.of(sale.getOpenCredit()));
-      if (part.signum() <= 0) {
-        break;
-      }
-      CreditPayment payment =
-          new CreditPayment(
-              part.doubleValue(),
-              method,
-              now,
-              operator.userId(),
-              operator.username(),
-              cashSessionId,
-              request.requestId());
-      if (!sales.addCreditPayment(sale, payment)) {
-        break;
-      }
-      received.add(payment.amount());
-      left = left.subtract(part);
-    }
+    List<Double> received =
+        pay(
+            open,
+            asked,
+            part ->
+                new CreditPayment(
+                    part.doubleValue(),
+                    method,
+                    now,
+                    operator.userId(),
+                    operator.username(),
+                    cashSessionId,
+                    request.requestId()));
     if (received.isEmpty()) {
       throw new BusinessException("Este fiado acabou de mudar. Confira o valor de novo.");
     }
@@ -177,6 +147,63 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
           method);
     }
     return new CreditReceipt(amount, received.size(), remaining);
+  }
+
+  private String cashSessionFor(Operator operator) {
+    String cashSessionId =
+        cashSessions
+            .findOpen(operator.tenantId(), operator.userId())
+            .map(CashSession::getId)
+            .orElse(null);
+    if (cashSessionId == null && !operator.role().managesStore()) {
+      throw new BusinessException("Abra o caixa para receber o fiado.");
+    }
+    return cashSessionId;
+  }
+
+  private List<Sale> openSales(Operator operator, CreditRequest request) {
+    List<String> ids =
+        request.saleIds() == null ? List.of() : request.saleIds().stream().distinct().toList();
+    if (ids.isEmpty() || ids.size() > MAX_SALES) {
+      throw new BusinessException("Escolha de 1 a " + MAX_SALES + " vendas para receber.");
+    }
+    List<Sale> open = new ArrayList<>();
+    for (String id : ids) {
+      open.add(openSale(operator, id, request.requestId()));
+    }
+    open.sort(
+        Comparator.comparing(Sale::getTimestamp, Comparator.nullsLast(Comparator.naturalOrder())));
+    return open;
+  }
+
+  private static BigDecimal amountToReceive(Double amount, BigDecimal owed) {
+    BigDecimal asked = amount == null ? owed : Money.of(amount);
+    if (asked.signum() <= 0) {
+      throw new BusinessException("Informe um valor maior que zero.");
+    }
+    if (asked.compareTo(owed) > 0) {
+      throw new BusinessException(
+          "O valor passa do que o cliente deve nestas vendas, que é " + brl(owed) + ".");
+    }
+    return asked;
+  }
+
+  private List<Double> pay(
+      List<Sale> open, BigDecimal asked, Function<BigDecimal, CreditPayment> paymentOf) {
+    List<Double> received = new ArrayList<>();
+    BigDecimal left = asked;
+    Iterator<Sale> next = open.iterator();
+    boolean stored = true;
+    while (stored && left.signum() > 0 && next.hasNext()) {
+      Sale sale = next.next();
+      BigDecimal part = left.min(Money.of(sale.getOpenCredit()));
+      stored = sales.addCreditPayment(sale, paymentOf.apply(part));
+      if (stored) {
+        received.add(part.doubleValue());
+        left = left.subtract(part);
+      }
+    }
+    return received;
   }
 
   private static String brl(BigDecimal value) {
