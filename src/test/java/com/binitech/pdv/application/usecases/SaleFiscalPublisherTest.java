@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -60,7 +61,7 @@ class SaleFiscalPublisherTest {
   @Test
   @DisplayName("O evento leva o nome de quem vendeu, ou o login sem o domínio do e-mail")
   void eventCarriesOperatorName() {
-    UserRepositoryPort users = org.mockito.Mockito.mock(UserRepositoryPort.class);
+    UserRepositoryPort users = mock(UserRepositoryPort.class);
     SaleFiscalPublisher withUsers =
         new SaleFiscalPublisher(
             eventPublisher,
