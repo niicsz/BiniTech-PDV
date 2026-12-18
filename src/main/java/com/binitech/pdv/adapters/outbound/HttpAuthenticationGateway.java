@@ -274,7 +274,7 @@ public class HttpAuthenticationGateway implements AuthenticationGateway {
       SessionIdentity identity = fetchSession(accessToken);
       remember(key, identity);
       return identity;
-    } catch (AuthenticationUnavailableException unavailable) {
+    } catch (AuthenticationUnavailableException _) {
       if (!retryAfter.isZero() && !retryAfter.isNegative()) {
         authDownUntil.set(clock.instant().plus(retryAfter));
       }
