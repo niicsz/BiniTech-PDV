@@ -68,6 +68,7 @@ public class SaleDocument {
   private List<CreditPayment> creditPayments;
   private int creditVersion;
   private String reviewReason;
+  private String channel;
   private String reviewedBy;
   private Instant reviewedAt;
 
