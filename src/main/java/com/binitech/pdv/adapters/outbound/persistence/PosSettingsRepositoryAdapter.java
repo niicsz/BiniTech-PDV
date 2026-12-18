@@ -34,6 +34,7 @@ public class PosSettingsRepositoryAdapter implements PosSettingsRepositoryPort {
             .tenantId(settings.tenantId())
             .receiptPrint(settings.receiptPrint().name())
             .paymentMethods(settings.paymentMethods().stream().map(Enum::name).toList())
+            .serviceFeePercent(settings.serviceFeePercent())
             .updatedAt(settings.updatedAt())
             .build();
     return toDomain(mongo.save(document));
@@ -58,7 +59,17 @@ public class PosSettingsRepositoryAdapter implements PosSettingsRepositoryPort {
         document.getTenantId(),
         receiptPrint,
         methods.isEmpty() ? PosSettings.DEFAULT_METHODS : methods,
+        serviceFee(document.getServiceFeePercent()),
         document.getUpdatedAt());
+  }
+
+  private static double serviceFee(Double percent) {
+    return percent == null
+            || !Double.isFinite(percent)
+            || percent < 0
+            || percent > PosSettings.MAX_SERVICE_FEE_PERCENT
+        ? 0
+        : percent;
   }
 
   private static PaymentMethod method(String name) {

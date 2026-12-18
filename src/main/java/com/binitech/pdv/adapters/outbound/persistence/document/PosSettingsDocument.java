@@ -19,5 +19,6 @@ public class PosSettingsDocument {
   @Id private String tenantId;
   private String receiptPrint;
   private List<String> paymentMethods;
+  private Double serviceFeePercent;
   private Instant updatedAt;
 }

@@ -10,6 +10,7 @@ public record PosSettings(
     String tenantId,
     ReceiptPrint receiptPrint,
     List<PaymentMethod> paymentMethods,
+    double serviceFeePercent,
     Instant updatedAt) {
 
   public static final List<PaymentMethod> DEFAULT_METHODS =
@@ -20,12 +21,15 @@ public record PosSettings(
           PaymentMethod.PIX,
           PaymentMethod.CREDIARIO);
 
+  public static final double MAX_SERVICE_FEE_PERCENT = 30;
+
   public PosSettings {
     paymentMethods = paymentMethods == null ? List.of() : List.copyOf(paymentMethods);
+    serviceFeePercent = Money.round(serviceFeePercent);
   }
 
   public static PosSettings defaults(String tenantId) {
-    return new PosSettings(tenantId, ReceiptPrint.ASK, DEFAULT_METHODS, null);
+    return new PosSettings(tenantId, ReceiptPrint.ASK, DEFAULT_METHODS, 0, null);
   }
 
   public PosSettings validated() {
@@ -40,6 +44,11 @@ public record PosSettings(
     }
     if (!DEFAULT_METHODS.containsAll(paymentMethods)) {
       throw new BusinessException("Forma de pagamento que o caixa não usa.");
+    }
+    if (!Double.isFinite(serviceFeePercent)
+        || serviceFeePercent < 0
+        || serviceFeePercent > MAX_SERVICE_FEE_PERCENT) {
+      throw new BusinessException("A taxa de serviço precisa ficar entre 0% e 30%.");
     }
     return this;
   }
