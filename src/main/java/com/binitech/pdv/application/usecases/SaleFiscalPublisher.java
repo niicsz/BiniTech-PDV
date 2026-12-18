@@ -3,6 +3,7 @@ package com.binitech.pdv.application.usecases;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SaleEventPublisherPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.domain.Payment;
 import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.Quantity;
@@ -11,6 +12,7 @@ import com.binitech.pdv.domain.SaleCompletedEvent;
 import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.SaleReturn;
 import com.binitech.pdv.domain.SaleReturnedEvent;
+import com.binitech.pdv.domain.User;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.ZoneId;
@@ -23,6 +25,7 @@ public class SaleFiscalPublisher {
   private final SaleEventPublisherPort publisher;
   private final SaleRepositoryPort saleRepository;
   private final ProductRepositoryPort productRepository;
+  private final UserRepositoryPort userRepository;
   private final ZoneId businessZone;
 
   public SaleFiscalPublisher(
@@ -30,9 +33,19 @@ public class SaleFiscalPublisher {
       SaleRepositoryPort saleRepository,
       ProductRepositoryPort productRepository,
       ZoneId businessZone) {
+    this(publisher, saleRepository, productRepository, null, businessZone);
+  }
+
+  public SaleFiscalPublisher(
+      SaleEventPublisherPort publisher,
+      SaleRepositoryPort saleRepository,
+      ProductRepositoryPort productRepository,
+      UserRepositoryPort userRepository,
+      ZoneId businessZone) {
     this.publisher = publisher;
     this.saleRepository = saleRepository;
     this.productRepository = productRepository;
+    this.userRepository = userRepository;
     this.businessZone = businessZone;
   }
 
@@ -132,7 +145,30 @@ public class SaleFiscalPublisher {
         sale.getCustomerCpf(),
         sale.getCustomerName(),
         items,
-        payments);
+        payments,
+        operatorName(sale));
+  }
+
+  private String operatorName(Sale sale) {
+    if (userRepository == null || sale.getUserId() == null || sale.getTenantId() == null) {
+      return null;
+    }
+    return userRepository
+        .findByIdAndTenantId(sale.getUserId(), sale.getTenantId())
+        .map(SaleFiscalPublisher::displayName)
+        .orElse(null);
+  }
+
+  static String displayName(User user) {
+    if (user.getName() != null && !user.getName().isBlank()) {
+      return user.getName().trim();
+    }
+    String username = user.getUsername();
+    if (username == null || username.isBlank()) {
+      return null;
+    }
+    int at = username.indexOf('@');
+    return at > 0 ? username.substring(0, at) : username.trim();
   }
 
   private SaleCompletedEvent.Item toItem(SaleItem item, Map<String, Product> knownProducts) {
