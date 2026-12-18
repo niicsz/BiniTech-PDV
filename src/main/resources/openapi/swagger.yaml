@@ -2502,6 +2502,8 @@ components:
       properties:
         id:
           type: string
+        channel:
+          $ref: '#/components/schemas/SaleChannelEnum'
         items:
           type: array
           items:
@@ -3487,6 +3489,24 @@ components:
           type: number
           format: double
 
+    SaleChannelEnum:
+      type: string
+      description: Por onde a venda entrou. Venda antiga, sem canal, conta como balcão.
+      enum:
+        - COUNTER
+        - DELIVERY
+
+    SalesChannelTotalDTO:
+      type: object
+      properties:
+        channel:
+          $ref: '#/components/schemas/SaleChannelEnum'
+        salesCount:
+          type: integer
+        salesTotal:
+          type: number
+          format: double
+
     ProductSalesSummaryDTO:
       type: object
       properties:
@@ -3528,6 +3548,11 @@ components:
           description: Fiado recebido neste caixa, por forma de pagamento
           items:
             $ref: '#/components/schemas/PaymentTotalDTO'
+        channels:
+          type: array
+          description: Vendas do caixa separadas por canal (balcão e delivery)
+          items:
+            $ref: '#/components/schemas/SalesChannelTotalDTO'
         cashSales:
           type: number
           format: double
