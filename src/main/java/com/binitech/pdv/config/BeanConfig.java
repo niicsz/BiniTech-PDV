@@ -294,11 +294,13 @@ public class BeanConfig {
       ObjectProvider<SaleEventPublisherPort> saleEventPublisherPort,
       SaleRepositoryPort saleRepositoryPort,
       ProductRepositoryPort productRepositoryPort,
+      UserRepositoryPort userRepositoryPort,
       @Value("${app.business-time-zone:America/Sao_Paulo}") String businessTimeZone) {
     return new SaleFiscalPublisher(
         saleEventPublisherPort.getIfAvailable(NoOpSaleEventPublisher::new),
         saleRepositoryPort,
         productRepositoryPort,
+        userRepositoryPort,
         ZoneId.of(businessTimeZone));
   }
 

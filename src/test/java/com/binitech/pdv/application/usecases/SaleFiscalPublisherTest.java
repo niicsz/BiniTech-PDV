@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SaleEventPublisherPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.domain.Payment;
 import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.Quantity;
@@ -23,6 +25,7 @@ import com.binitech.pdv.domain.SaleItem;
 import com.binitech.pdv.domain.SaleReturn;
 import com.binitech.pdv.domain.SaleReturnRequest;
 import com.binitech.pdv.domain.SaleReturnedEvent;
+import com.binitech.pdv.domain.User;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.ProductUnit;
 import com.binitech.pdv.utils.enums.RefundMethod;
@@ -53,6 +56,35 @@ class SaleFiscalPublisherTest {
     publisher =
         new SaleFiscalPublisher(
             eventPublisher, saleRepository, productRepository, ZoneId.of("America/Sao_Paulo"));
+  }
+
+  @Test
+  @DisplayName("O evento leva o nome de quem vendeu, ou o login sem o domínio do e-mail")
+  void eventCarriesOperatorName() {
+    UserRepositoryPort users = mock(UserRepositoryPort.class);
+    SaleFiscalPublisher withUsers =
+        new SaleFiscalPublisher(
+            eventPublisher,
+            saleRepository,
+            productRepository,
+            users,
+            ZoneId.of("America/Sao_Paulo"));
+    Sale sale = sale();
+    sale.setUserId("u1");
+    User named = new User();
+    named.setName("  Ana Lúcia ");
+    named.setUsername("ana@example.com");
+    when(users.findByIdAndTenantId("u1", "t1")).thenReturn(Optional.of(named));
+    assertEquals("Ana Lúcia", withUsers.toEvent(sale, Map.of("p1", product())).operatorName());
+
+    User onlyLogin = new User();
+    onlyLogin.setUsername("caixa1@example.com");
+    when(users.findByIdAndTenantId("u1", "t1")).thenReturn(Optional.of(onlyLogin));
+    assertEquals("caixa1", withUsers.toEvent(sale, Map.of("p1", product())).operatorName());
+
+    when(users.findByIdAndTenantId("u1", "t1")).thenReturn(Optional.empty());
+    assertNull(withUsers.toEvent(sale, Map.of("p1", product())).operatorName());
+    assertNull(publisher.toEvent(sale, Map.of("p1", product())).operatorName());
   }
 
   private Sale sale() {

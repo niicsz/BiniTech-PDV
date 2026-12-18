@@ -11,7 +11,8 @@ public record SaleCompletedEvent(
     String consumerCpf,
     String consumerName,
     List<Item> items,
-    List<Payment> payments) {
+    List<Payment> payments,
+    String operatorName) {
 
   public record Item(
       String productId,
