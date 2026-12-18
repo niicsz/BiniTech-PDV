@@ -85,7 +85,7 @@ public class CustomerController implements CustomersApi {
   private Operator operator() {
     return new Operator(
         userProvider.getUserId(),
-        userProvider.getUsername(),
+        userProvider.getDisplayName(),
         userProvider.getTenantId(),
         userProvider.getUserRole());
   }
