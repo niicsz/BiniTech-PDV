@@ -103,7 +103,7 @@ public class ApprovalController implements ApprovalsApi {
   private Actor actor() {
     return new Actor(
         userProvider.getUserId(),
-        userProvider.getUsername(),
+        userProvider.getDisplayName(),
         userProvider.getTenantId(),
         userProvider.getUserRole());
   }
