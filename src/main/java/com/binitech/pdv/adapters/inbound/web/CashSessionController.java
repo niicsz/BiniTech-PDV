@@ -11,6 +11,8 @@ import com.binitech.pdv.adapters.inbound.web.generated.model.CreateCashMovementD
 import com.binitech.pdv.adapters.inbound.web.generated.model.OpenCashSessionDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PaymentMethodEnum;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PaymentTotalDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.SaleChannelEnum;
+import com.binitech.pdv.adapters.inbound.web.generated.model.SalesChannelTotalDTO;
 import com.binitech.pdv.application.ports.inbound.CashSessionUseCasePort;
 import com.binitech.pdv.application.ports.inbound.CashSessionUseCasePort.CashSessionView;
 import com.binitech.pdv.application.ports.inbound.CashSessionUseCasePort.Operator;
@@ -173,7 +175,17 @@ public class CashSessionController implements CashSessionsApi {
         .cashRefunds(summary.cashRefunds())
         .supplies(summary.supplies())
         .withdrawals(summary.withdrawals())
-        .expectedCash(summary.expectedCash());
+        .expectedCash(summary.expectedCash())
+        .channels(
+            summary.channels().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(
+                    entry ->
+                        new SalesChannelTotalDTO()
+                            .channel(SaleChannelEnum.fromValue(entry.getKey().name()))
+                            .salesCount(entry.getValue().salesCount())
+                            .salesTotal(entry.getValue().salesTotal()))
+                .toList());
   }
 
   private static OffsetDateTime time(LocalDateTime value) {

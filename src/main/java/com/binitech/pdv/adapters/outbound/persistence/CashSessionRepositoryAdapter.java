@@ -8,12 +8,15 @@ import com.binitech.pdv.domain.CashSessionSummary;
 import com.binitech.pdv.utils.enums.CashMovementType;
 import com.binitech.pdv.utils.enums.CashSessionStatus;
 import com.binitech.pdv.utils.enums.PaymentMethod;
+import com.binitech.pdv.utils.enums.SaleChannel;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -160,7 +163,40 @@ public class CashSessionRepositoryAdapter implements CashSessionRepositoryPort {
         .withdrawals(summary.withdrawals())
         .expectedCash(summary.expectedCash())
         .creditReceived(byName(summary.creditReceived()))
+        .channelCounts(channelValues(summary, CashSessionSummary.ChannelTotal::salesCount))
+        .channelTotals(channelValues(summary, CashSessionSummary.ChannelTotal::salesTotal))
         .build();
+  }
+
+  private static <T> Map<String, T> channelValues(
+      CashSessionSummary summary, Function<CashSessionSummary.ChannelTotal, T> value) {
+    Map<String, T> values = new LinkedHashMap<>();
+    summary.channels().forEach((channel, total) -> values.put(channel.name(), value.apply(total)));
+    return values;
+  }
+
+  private static Map<SaleChannel, CashSessionSummary.ChannelTotal> channels(
+      CashSessionDocument.Summary summary) {
+    Map<SaleChannel, CashSessionSummary.ChannelTotal> channels = new EnumMap<>(SaleChannel.class);
+    if (summary.getChannelCounts() == null) {
+      return channels;
+    }
+    Map<String, Double> totals =
+        summary.getChannelTotals() == null ? Map.of() : summary.getChannelTotals();
+    summary
+        .getChannelCounts()
+        .forEach(
+            (name, count) ->
+                Arrays.stream(SaleChannel.values())
+                    .filter(channel -> channel.name().equals(name))
+                    .findFirst()
+                    .ifPresent(
+                        channel ->
+                            channels.put(
+                                channel,
+                                new CashSessionSummary.ChannelTotal(
+                                    count == null ? 0 : count, totals.getOrDefault(name, 0.0)))));
+    return channels;
   }
 
   private static Map<String, Double> byName(Map<PaymentMethod, Double> totals) {
@@ -226,6 +262,7 @@ public class CashSessionRepositoryAdapter implements CashSessionRepositoryPort {
         summary.getSupplies(),
         summary.getWithdrawals(),
         summary.getExpectedCash(),
-        byMethod(summary.getCreditReceived()));
+        byMethod(summary.getCreditReceived()),
+        channels(summary));
   }
 }
