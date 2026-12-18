@@ -4,6 +4,7 @@ import com.binitech.pdv.adapters.inbound.web.generated.api.PosSettingsApi;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PaymentMethodEnum;
 import com.binitech.pdv.adapters.inbound.web.generated.model.PosSettingsDTO;
 import com.binitech.pdv.application.ports.inbound.PosSettingsUseCasePort;
+import com.binitech.pdv.application.ports.inbound.PosSettingsUseCasePort.PosSettingsChange;
 import com.binitech.pdv.domain.PosSettings;
 import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.utils.enums.PaymentMethod;
@@ -44,8 +45,10 @@ public class PosSettingsController implements PosSettingsApi {
         settings.update(
             userProvider.getTenantId(),
             userProvider.getUserRole(),
-            ReceiptPrint.valueOf(dto.getReceiptPrint().getValue()),
-            methods);
+            new PosSettingsChange(
+                ReceiptPrint.valueOf(dto.getReceiptPrint().getValue()),
+                methods,
+                dto.getServiceFeePercent() == null ? 0 : dto.getServiceFeePercent()));
     return ResponseEntity.ok(toDto(saved));
   }
 
@@ -55,6 +58,7 @@ public class PosSettingsController implements PosSettingsApi {
         .paymentMethods(
             settings.paymentMethods().stream()
                 .map(method -> PaymentMethodEnum.fromValue(method.name()))
-                .toList());
+                .toList())
+        .serviceFeePercent(settings.serviceFeePercent());
   }
 }

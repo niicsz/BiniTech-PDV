@@ -10,6 +10,8 @@ public interface PosSettingsUseCasePort {
 
   PosSettings settings(String tenantId);
 
-  PosSettings update(
-      String tenantId, Role role, ReceiptPrint receiptPrint, List<PaymentMethod> methods);
+  PosSettings update(String tenantId, Role role, PosSettingsChange change);
+
+  record PosSettingsChange(
+      ReceiptPrint receiptPrint, List<PaymentMethod> methods, double serviceFeePercent) {}
 }
