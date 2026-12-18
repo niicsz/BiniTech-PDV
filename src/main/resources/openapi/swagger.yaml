@@ -2871,6 +2871,12 @@ components:
           description: Formas de pagamento ligadas, na ordem dos botões do caixa
           items:
             $ref: '#/components/schemas/PaymentMethodEnum'
+        serviceFeePercent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 30
+          description: Taxa de serviço em percentual, sugerida no pagamento como acréscimo. 0 desliga.
 
     PaymentMethodEnum:
       type: string
