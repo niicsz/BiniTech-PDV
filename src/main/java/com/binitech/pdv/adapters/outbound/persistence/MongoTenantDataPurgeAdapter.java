@@ -36,6 +36,7 @@ public class MongoTenantDataPurgeAdapter implements TenantDataPurgePort {
           CheckoutSessionDocument.class,
           SaleDocument.class,
           CustomerDocument.class,
+          NewsSeenDocument.class,
           ProductDocument.class,
           ProductImportReceiptDocument.class,
           UserDocument.class,
@@ -52,8 +53,7 @@ public class MongoTenantDataPurgeAdapter implements TenantDataPurgePort {
           ScaleSettingsDocument.class,
           ApprovalDocument.class,
           ApprovalSettingsDocument.class,
-          ManagerPinDocument.class,
-          NewsSeenDocument.class);
+          ManagerPinDocument.class);
 
   private final MongoTemplate mongo;
 

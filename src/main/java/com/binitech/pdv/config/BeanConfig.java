@@ -194,11 +194,6 @@ public class BeanConfig {
   }
 
   @Bean
-  public NewsUseCasePort newsUseCasePort(NewsSeenRepositoryPort repository) {
-    return new NewsUseCaseImpl(repository, Clock.systemUTC());
-  }
-
-  @Bean
   public ApprovalUseCasePort approvalUseCasePort(
       ApprovalRepositoryPort approvalRepositoryPort,
       UserRepositoryPort userRepositoryPort,
@@ -393,5 +388,10 @@ public class BeanConfig {
         tenantDataPurgePort,
         authenticationGateway,
         Clock.system(ZoneId.systemDefault()));
+  }
+
+  @Bean
+  public NewsUseCasePort newsUseCasePort(NewsSeenRepositoryPort repository) {
+    return new NewsUseCaseImpl(repository, Clock.systemUTC());
   }
 }

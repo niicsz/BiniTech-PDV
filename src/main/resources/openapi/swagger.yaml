@@ -1512,6 +1512,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorDTO'
 
+  /api/news/seen:
+    get:
+      tags: [News]
+      summary: Até que dia o usuário já viu as novidades do sistema
+      operationId: getNewsSeen
+      responses:
+        '200':
+          description: Dia da última novidade vista, ou vazio se nunca abriu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsSeenDTO'
+    put:
+      tags: [News]
+      summary: Marcar as novidades como vistas até um dia
+      operationId: markNewsSeen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewsSeenDTO'
+      responses:
+        '200':
+          description: Dia guardado. Nunca volta para trás.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsSeenDTO'
+        '400':
+          description: Data inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/auth/stores:
     get:
       tags: [Stores]
@@ -1677,42 +1713,6 @@ paths:
                 $ref: '#/components/schemas/ErrorDTO'
         '429':
           description: PIN bloqueado por tentativas erradas
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorDTO'
-
-  /api/news/seen:
-    get:
-      tags: [News]
-      summary: Até que dia o usuário já viu as novidades do sistema
-      operationId: getNewsSeen
-      responses:
-        '200':
-          description: Dia da última novidade vista, ou vazio se nunca abriu
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NewsSeenDTO'
-    put:
-      tags: [News]
-      summary: Marcar as novidades como vistas até um dia
-      operationId: markNewsSeen
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/NewsSeenDTO'
-      responses:
-        '200':
-          description: Dia guardado. Nunca volta para trás.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NewsSeenDTO'
-        '400':
-          description: Data inválida
           content:
             application/json:
               schema:
@@ -2850,14 +2850,6 @@ components:
           minimum: 0.01
           maximum: 10000000
 
-    NewsSeenDTO:
-      type: object
-      properties:
-        seenUpTo:
-          type: string
-          format: date
-          description: Dia da novidade mais recente que o usuário já viu
-
     PaymentMethodEnum:
       type: string
       enum:
@@ -3016,6 +3008,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OpenCreditSaleDTO'
+
+    NewsSeenDTO:
+      type: object
+      properties:
+        seenUpTo:
+          type: string
+          format: date
+          description: Dia da novidade mais recente que o usuário já viu
 
     ReceiveCreditDTO:
       type: object
