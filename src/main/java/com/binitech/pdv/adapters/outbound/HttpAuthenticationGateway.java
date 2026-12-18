@@ -12,16 +12,22 @@ import com.binitech.pdv.domain.exception.SessionRejectedException;
 import com.binitech.pdv.domain.exception.TwoFactorException;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -31,23 +37,49 @@ public class HttpAuthenticationGateway implements AuthenticationGateway {
   private static final String IDENTITY_ID = "identityId";
 
   private static final int MAX_CACHED_SESSIONS = 50_000;
+  private static final Duration OUTAGE_WARNING_EVERY = Duration.ofMinutes(1);
+  private static final Logger log = LoggerFactory.getLogger(HttpAuthenticationGateway.class);
 
   private final RestClient client;
   private final Cache<String, SessionIdentity> sessions;
+  private final Cache<String, SessionIdentity> confirmed;
+  private final Duration retryAfter;
+  private final Duration outageGrace;
+  private final Clock clock;
+  private final AtomicReference<Instant> authDownUntil = new AtomicReference<>(Instant.MIN);
+  private final AtomicReference<Instant> lastOutageWarning = new AtomicReference<>(Instant.MIN);
 
   public HttpAuthenticationGateway(RestClient client) {
     this(client, Duration.ZERO);
   }
 
   public HttpAuthenticationGateway(RestClient client, Duration sessionCacheTtl) {
+    this(client, sessionCacheTtl, Duration.ZERO, Duration.ZERO, Clock.systemUTC());
+  }
+
+  public HttpAuthenticationGateway(
+      RestClient client,
+      Duration sessionCacheTtl,
+      Duration outageGrace,
+      Duration retryAfter,
+      Clock clock) {
     this.client = client;
-    this.sessions =
-        sessionCacheTtl.isZero() || sessionCacheTtl.isNegative()
-            ? null
-            : Caffeine.newBuilder()
-                .expireAfterWrite(sessionCacheTtl)
-                .maximumSize(MAX_CACHED_SESSIONS)
-                .build();
+    this.clock = clock;
+    this.retryAfter = retryAfter;
+    this.outageGrace = outageGrace;
+    Ticker ticker = () -> TimeUnit.MILLISECONDS.toNanos(clock.millis());
+    this.sessions = cache(sessionCacheTtl, ticker);
+    this.confirmed = cache(outageGrace, ticker);
+  }
+
+  private static Cache<String, SessionIdentity> cache(Duration ttl, Ticker ticker) {
+    return ttl.isZero() || ttl.isNegative()
+        ? null
+        : Caffeine.newBuilder()
+            .expireAfterWrite(ttl)
+            .maximumSize(MAX_CACHED_SESSIONS)
+            .ticker(ticker)
+            .build();
   }
 
   private static String sessionKey(String accessToken) {
@@ -63,6 +95,9 @@ public class HttpAuthenticationGateway implements AuthenticationGateway {
   private void forgetSessions(Predicate<SessionIdentity> matcher) {
     if (sessions != null) {
       sessions.asMap().values().removeIf(matcher);
+    }
+    if (confirmed != null) {
+      confirmed.asMap().values().removeIf(matcher);
     }
   }
 
@@ -208,6 +243,9 @@ public class HttpAuthenticationGateway implements AuthenticationGateway {
     if (sessions != null) {
       sessions.invalidate(sessionKey(accessToken));
     }
+    if (confirmed != null) {
+      confirmed.invalidate(sessionKey(accessToken));
+    }
     invoke(
         () ->
             client
@@ -220,17 +258,53 @@ public class HttpAuthenticationGateway implements AuthenticationGateway {
 
   @Override
   public SessionIdentity session(String accessToken) {
-    if (sessions == null) {
+    if (sessions == null && confirmed == null) {
       return fetchSession(accessToken);
     }
     String key = sessionKey(accessToken);
-    SessionIdentity cached = sessions.getIfPresent(key);
+    SessionIdentity cached = sessions == null ? null : sessions.getIfPresent(key);
     if (cached != null) {
       return cached;
     }
-    SessionIdentity identity = fetchSession(accessToken);
-    if (identity != null) {
+    if (clock.instant().isBefore(authDownUntil.get())) {
+      return confirmedDuringOutage(key);
+    }
+    try {
+      SessionIdentity identity = fetchSession(accessToken);
+      remember(key, identity);
+      return identity;
+    } catch (AuthenticationUnavailableException unavailable) {
+      if (!retryAfter.isZero() && !retryAfter.isNegative()) {
+        authDownUntil.set(clock.instant().plus(retryAfter));
+      }
+      return confirmedDuringOutage(key);
+    } catch (BusinessException rejected) {
+      if (confirmed != null) {
+        confirmed.invalidate(key);
+      }
+      throw rejected;
+    }
+  }
+
+  private void remember(String key, SessionIdentity identity) {
+    if (sessions != null) {
       sessions.put(key, identity);
+    }
+    if (confirmed != null) {
+      confirmed.put(key, identity);
+    }
+  }
+
+  private SessionIdentity confirmedDuringOutage(String key) {
+    SessionIdentity identity = confirmed == null ? null : confirmed.getIfPresent(key);
+    if (identity == null) {
+      throw new AuthenticationUnavailableException();
+    }
+    Instant now = clock.instant();
+    Instant last = lastOutageWarning.get();
+    if (now.isAfter(last.plus(OUTAGE_WARNING_EVERY))
+        && lastOutageWarning.compareAndSet(last, now)) {
+      log.warn("Auth fora do ar: aceitando sessões já confirmadas por até {}", outageGrace);
     }
     return identity;
   }
