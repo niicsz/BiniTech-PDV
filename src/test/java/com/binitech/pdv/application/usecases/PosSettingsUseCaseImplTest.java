@@ -59,10 +59,11 @@ class PosSettingsUseCaseImplTest {
   @DisplayName("Operador não muda as preferências")
   void operatorCannotChange() {
     List<PaymentMethod> cash = List.of(PaymentMethod.CASH);
-    assertThatThrownBy(
-            () -> useCase.update("t1", Role.OPERATOR, change(ReceiptPrint.ALWAYS, cash, 0)))
+    PosSettingsChange change1 = change(ReceiptPrint.ALWAYS, cash, 0);
+    assertThatThrownBy(() -> useCase.update("t1", Role.OPERATOR, change1))
         .isInstanceOf(PermissionDeniedException.class);
-    assertThatThrownBy(() -> useCase.update("t1", null, change(ReceiptPrint.ALWAYS, cash, 0)))
+    PosSettingsChange change2 = change(ReceiptPrint.ALWAYS, cash, 0);
+    assertThatThrownBy(() -> useCase.update("t1", null, change2))
         .isInstanceOf(PermissionDeniedException.class);
     assertThat(repository.saved).isEmpty();
   }
@@ -73,15 +74,16 @@ class PosSettingsUseCaseImplTest {
     List<PaymentMethod> none = List.of();
     List<PaymentMethod> twice = List.of(PaymentMethod.PIX, PaymentMethod.PIX);
     List<PaymentMethod> cash = List.of(PaymentMethod.CASH);
-    assertThatThrownBy(
-            () -> useCase.update("t1", Role.TENANT_ADMIN, change(ReceiptPrint.ASK, none, 0)))
+    PosSettingsChange change3 = change(ReceiptPrint.ASK, none, 0);
+    assertThatThrownBy(() -> useCase.update("t1", Role.TENANT_ADMIN, change3))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("pelo menos uma");
-    assertThatThrownBy(
-            () -> useCase.update("t1", Role.TENANT_ADMIN, change(ReceiptPrint.ASK, twice, 0)))
+    PosSettingsChange change4 = change(ReceiptPrint.ASK, twice, 0);
+    assertThatThrownBy(() -> useCase.update("t1", Role.TENANT_ADMIN, change4))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("uma vez só");
-    assertThatThrownBy(() -> useCase.update("t1", Role.TENANT_ADMIN, change(null, cash, 0)))
+    PosSettingsChange change5 = change(null, cash, 0);
+    assertThatThrownBy(() -> useCase.update("t1", Role.TENANT_ADMIN, change5))
         .isInstanceOf(BusinessException.class);
     assertThat(repository.saved).isEmpty();
   }
@@ -96,12 +98,12 @@ class PosSettingsUseCaseImplTest {
                 .update("t1", Role.TENANT_ADMIN, change(ReceiptPrint.ASK, cash, 12.345))
                 .serviceFeePercent())
         .isEqualTo(12.35);
-    assertThatThrownBy(
-            () -> useCase.update("t1", Role.TENANT_ADMIN, change(ReceiptPrint.ASK, cash, 30.01)))
+    PosSettingsChange change6 = change(ReceiptPrint.ASK, cash, 30.01);
+    assertThatThrownBy(() -> useCase.update("t1", Role.TENANT_ADMIN, change6))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("30%");
-    assertThatThrownBy(
-            () -> useCase.update("t1", Role.TENANT_ADMIN, change(ReceiptPrint.ASK, cash, -1)))
+    PosSettingsChange change7 = change(ReceiptPrint.ASK, cash, -1);
+    assertThatThrownBy(() -> useCase.update("t1", Role.TENANT_ADMIN, change7))
         .isInstanceOf(BusinessException.class);
     assertThat(useCase.settings("t1").serviceFeePercent()).isEqualTo(12.35);
   }
