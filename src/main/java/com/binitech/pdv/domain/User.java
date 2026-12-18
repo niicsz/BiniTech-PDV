@@ -52,6 +52,21 @@ public class User {
     return name;
   }
 
+  public String displayName() {
+    if (name != null && !name.isBlank()) {
+      return name.trim();
+    }
+    return loginName(username);
+  }
+
+  public static String loginName(String username) {
+    if (username == null || username.isBlank()) {
+      return null;
+    }
+    int at = username.indexOf('@');
+    return at > 0 ? username.substring(0, at) : username.trim();
+  }
+
   public void setName(String name) {
     this.name = name;
   }
