@@ -19,20 +19,23 @@ public class RequestTimingFilter extends OncePerRequestFilter {
   private static final String UNMATCHED = "unmatched";
 
   private final SlowRequestMonitor monitor;
+  private final StartupWarmupToken warmupToken;
   private final LongSupplier nanoTime;
 
-  public RequestTimingFilter(SlowRequestMonitor monitor) {
-    this(monitor, System::nanoTime);
+  public RequestTimingFilter(SlowRequestMonitor monitor, StartupWarmupToken warmupToken) {
+    this(monitor, warmupToken, System::nanoTime);
   }
 
-  RequestTimingFilter(SlowRequestMonitor monitor, LongSupplier nanoTime) {
+  RequestTimingFilter(
+      SlowRequestMonitor monitor, StartupWarmupToken warmupToken, LongSupplier nanoTime) {
     this.monitor = monitor;
+    this.warmupToken = warmupToken;
     this.nanoTime = nanoTime;
   }
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    return request.getRequestURI().startsWith("/actuator");
+    return request.getRequestURI().startsWith("/actuator") || warmupToken.matches(request);
   }
 
   @Override
