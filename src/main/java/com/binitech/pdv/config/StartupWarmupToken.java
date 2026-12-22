@@ -12,6 +12,7 @@ public final class StartupWarmupToken {
   public static final String HEADER = "X-Startup-Warmup";
 
   private static final int TOKEN_BYTES = 32;
+  private static final SecureRandom RANDOM = new SecureRandom();
 
   private final String value;
 
@@ -25,7 +26,7 @@ public final class StartupWarmupToken {
 
   private static String randomValue() {
     byte[] bytes = new byte[TOKEN_BYTES];
-    new SecureRandom().nextBytes(bytes);
+    RANDOM.nextBytes(bytes);
     return HexFormat.of().formatHex(bytes);
   }
 
