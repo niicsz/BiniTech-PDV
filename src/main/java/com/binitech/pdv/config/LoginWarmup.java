@@ -1,5 +1,6 @@
 package com.binitech.pdv.config;
 
+import com.binitech.pdv.adapters.inbound.web.generated.api.AuthApi;
 import com.binitech.pdv.application.ports.outbound.AuthenticationGateway;
 import java.io.IOException;
 import java.net.URI;
@@ -25,7 +26,6 @@ public class LoginWarmup {
 
   private static final Logger log = LoggerFactory.getLogger(LoginWarmup.class);
   private static final Duration TIMEOUT = Duration.ofSeconds(10);
-  private static final String LOGIN_PATH = "/api/auth/login";
 
   private final AuthenticationGateway authentication;
   private final StartupWarmupToken token;
@@ -70,7 +70,7 @@ public class LoginWarmup {
 
   void warmUp(int port) {
     long started = System.nanoTime();
-    URI login = URI.create("http://127.0.0.1:" + port + LOGIN_PATH);
+    URI login = URI.create("http://127.0.0.1:" + port + AuthApi.PATH_LOGIN);
     if (origin != null) {
       send(
           HttpRequest.newBuilder(login)
@@ -100,7 +100,7 @@ public class LoginWarmup {
           HttpResponse.BodyHandlers.discarding());
     } catch (IOException e) {
       log.warn("Aquecimento do login falhou: {}", e.toString());
-    } catch (InterruptedException e) {
+    } catch (InterruptedException _) {
       Thread.currentThread().interrupt();
     }
   }
