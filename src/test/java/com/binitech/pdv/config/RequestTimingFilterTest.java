@@ -23,9 +23,11 @@ class RequestTimingFilterTest {
 
   private final List<SlowRequestEvent> published = new ArrayList<>();
   private final AtomicLong nanos = new AtomicLong();
+  private final StartupWarmupToken warmupToken = new StartupWarmupToken("token-da-partida");
   private final RequestTimingFilter filter =
       new RequestTimingFilter(
           new SlowRequestMonitor(published::add, Clock.systemUTC(), 1000, Duration.ofSeconds(10)),
+          warmupToken,
           nanos::get);
 
   private MockHttpServletRequest request(String method, String uri, String pattern) {
@@ -80,5 +82,25 @@ class RequestTimingFilterTest {
                   throw new ServletException("boom");
                 }));
     assertEquals("unmatched", published.get(0).path());
+  }
+
+  @Test
+  @DisplayName("Aquecimento da partida não vira alerta; token errado continua sendo medido")
+  void ignoresOnlyTheStartupWarmup() throws Exception {
+    MockHttpServletRequest warmup = request("POST", "/api/auth/login", "/api/auth/login");
+    warmup.addHeader(StartupWarmupToken.HEADER, "token-da-partida");
+    filter.doFilter(
+        warmup,
+        new MockHttpServletResponse(),
+        (req, res) -> nanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(3000)));
+    assertTrue(published.isEmpty());
+
+    MockHttpServletRequest forged = request("POST", "/api/auth/login", "/api/auth/login");
+    forged.addHeader(StartupWarmupToken.HEADER, "chute");
+    filter.doFilter(
+        forged,
+        new MockHttpServletResponse(),
+        (req, res) -> nanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(3000)));
+    assertEquals(1, published.size());
   }
 }

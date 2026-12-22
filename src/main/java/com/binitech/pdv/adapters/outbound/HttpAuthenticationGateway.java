@@ -22,12 +22,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 public class HttpAuthenticationGateway implements AuthenticationGateway {
+  private static final Logger log = LoggerFactory.getLogger(HttpAuthenticationGateway.class);
   private static final String IDENTITY_ID = "identityId";
 
   private static final int MAX_CACHED_SESSIONS = 50_000;
@@ -310,6 +313,15 @@ public class HttpAuthenticationGateway implements AuthenticationGateway {
   public void purgeTenant(String tenantId) {
     forgetSessions(identity -> tenantId.equals(identity.tenantId()));
     post("/purge-tenant", Map.of("tenantId", tenantId));
+  }
+
+  @Override
+  public void warmUp() {
+    try {
+      client.get().uri("/actuator/health").retrieve().toBodilessEntity();
+    } catch (RestClientException exception) {
+      log.debug("Auth indisponível no aquecimento: {}", exception.getMessage());
+    }
   }
 
   @Override
