@@ -35,6 +35,7 @@ import com.binitech.pdv.utils.enums.DeliveryOrderStatus;
 import com.binitech.pdv.utils.enums.DeliveryPaymentMethod;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.Role;
+import com.binitech.pdv.utils.enums.SaleChannel;
 import com.binitech.pdv.utils.enums.TenantStatus;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -402,6 +403,7 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
     sale.setPayments(List.of(payment));
     sale.setCustomerName(order.getCustomerName());
     sale.setCustomerPhone(order.getCustomerPhone());
+    sale.setChannel(SaleChannel.DELIVERY);
     return sale;
   }
 

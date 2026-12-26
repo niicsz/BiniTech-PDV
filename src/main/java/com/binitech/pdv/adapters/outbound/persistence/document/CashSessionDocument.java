@@ -61,5 +61,7 @@ public class CashSessionDocument {
     private double withdrawals;
     private double expectedCash;
     private Map<String, Double> creditReceived;
+    private Map<String, Integer> channelCounts;
+    private Map<String, Double> channelTotals;
   }
 }
