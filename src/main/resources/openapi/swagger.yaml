@@ -1682,6 +1682,48 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorDTO'
 
+  /api/pos/settings:
+    get:
+      tags: [PosSettings]
+      summary: Preferências do caixa da loja
+      operationId: getPosSettings
+      responses:
+        '200':
+          description: Preferências atuais, ou as padrão se a loja nunca salvou
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PosSettingsDTO'
+    put:
+      tags: [PosSettings]
+      summary: Alterar as preferências do caixa (administrador)
+      operationId: updatePosSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PosSettingsDTO'
+      responses:
+        '200':
+          description: Preferências salvas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PosSettingsDTO'
+        '400':
+          description: Preferências inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/approvals/settings:
     get:
       tags: [Approvals]
@@ -2813,6 +2855,22 @@ components:
           format: double
           minimum: 0.01
           maximum: 10000000
+
+    PosSettingsDTO:
+      type: object
+      required: [receiptPrint, paymentMethods]
+      properties:
+        receiptPrint:
+          type: string
+          enum: [ASK, ALWAYS, NEVER]
+          description: Ao finalizar a venda, perguntar, sempre imprimir ou nunca imprimir o comprovante
+        paymentMethods:
+          type: array
+          minItems: 1
+          maxItems: 5
+          description: Formas de pagamento ligadas, na ordem dos botões do caixa
+          items:
+            $ref: '#/components/schemas/PaymentMethodEnum'
 
     PaymentMethodEnum:
       type: string
