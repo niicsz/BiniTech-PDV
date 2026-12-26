@@ -39,7 +39,6 @@ public class HttpAuthenticationGateway implements AuthenticationGateway {
 
   private static final int MAX_CACHED_SESSIONS = 50_000;
   private static final Duration OUTAGE_WARNING_EVERY = Duration.ofMinutes(1);
-  private static final Logger log = LoggerFactory.getLogger(HttpAuthenticationGateway.class);
 
   private final RestClient client;
   private final Cache<String, SessionIdentity> sessions;
