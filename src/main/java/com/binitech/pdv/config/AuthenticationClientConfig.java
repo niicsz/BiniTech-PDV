@@ -4,6 +4,7 @@ import com.binitech.pdv.adapters.outbound.HttpAuthenticationGateway;
 import com.binitech.pdv.application.ports.outbound.AuthenticationGateway;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.time.Clock;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.convert.DurationStyle;
@@ -21,7 +22,9 @@ public class AuthenticationClientConfig {
       @Value("${auth.service-key}") String serviceKey,
       @Value("${auth.connect-timeout:2s}") String connectTimeout,
       @Value("${auth.read-timeout:5s}") String readTimeout,
-      @Value("${auth.session-cache-ttl:30s}") String sessionCacheTtl) {
+      @Value("${auth.session-cache-ttl:30s}") String sessionCacheTtl,
+      @Value("${auth.outage-grace:4h}") String outageGrace,
+      @Value("${auth.outage-retry-after:15s}") String outageRetryAfter) {
     URI uri = URI.create(serviceUrl);
     if (!("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
         || uri.getHost() == null
@@ -43,7 +46,10 @@ public class AuthenticationClientConfig {
             .defaultHeader("X-Auth-Service-Key", serviceKey)
             .requestFactory(factory)
             .build(),
-        DurationStyle.detectAndParse(sessionCacheTtl));
+        DurationStyle.detectAndParse(sessionCacheTtl),
+        DurationStyle.detectAndParse(outageGrace),
+        DurationStyle.detectAndParse(outageRetryAfter),
+        Clock.systemUTC());
   }
 
   private Duration positiveTimeout(String value) {

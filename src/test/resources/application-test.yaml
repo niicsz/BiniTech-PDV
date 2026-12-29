@@ -26,5 +26,9 @@ security:
 cors:
   allowed-origins: http://localhost:4200
 
+startup:
+  warmup:
+    enabled: false
+
 server:
   port: 0

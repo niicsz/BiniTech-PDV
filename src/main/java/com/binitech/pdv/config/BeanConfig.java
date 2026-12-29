@@ -13,6 +13,7 @@ import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort;
 import com.binitech.pdv.application.ports.inbound.NewsUseCasePort;
 import com.binitech.pdv.application.ports.inbound.PasswordResetUseCasePort;
 import com.binitech.pdv.application.ports.inbound.PixUseCasePort;
+import com.binitech.pdv.application.ports.inbound.PosSettingsUseCasePort;
 import com.binitech.pdv.application.ports.inbound.PreSaleUseCasePort;
 import com.binitech.pdv.application.ports.inbound.ProductImportIntegrationUseCasePort;
 import com.binitech.pdv.application.ports.inbound.ProductUseCasePort;
@@ -40,6 +41,7 @@ import com.binitech.pdv.application.ports.outbound.PinHashPort;
 import com.binitech.pdv.application.ports.outbound.PixChargeRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.PixGatewayPort;
 import com.binitech.pdv.application.ports.outbound.PixSettingsRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.PosSettingsRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.PreSaleRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.ProductImportReceiptRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
@@ -63,6 +65,7 @@ import com.binitech.pdv.application.usecases.DeliveryUseCaseImpl;
 import com.binitech.pdv.application.usecases.NewsUseCaseImpl;
 import com.binitech.pdv.application.usecases.PasswordResetUseCaseImpl;
 import com.binitech.pdv.application.usecases.PixUseCaseImpl;
+import com.binitech.pdv.application.usecases.PosSettingsUseCaseImpl;
 import com.binitech.pdv.application.usecases.PreSaleUseCaseImpl;
 import com.binitech.pdv.application.usecases.ProductImportIntegrationUseCase;
 import com.binitech.pdv.application.usecases.ProductUseCaseImpl;
@@ -191,6 +194,11 @@ public class BeanConfig {
         salesResultUseCasePort,
         authenticationGateway,
         Clock.system(ZoneId.of(businessTimeZone)));
+  }
+
+  @Bean
+  public PosSettingsUseCasePort posSettingsUseCasePort(PosSettingsRepositoryPort repository) {
+    return new PosSettingsUseCaseImpl(repository, Clock.systemUTC());
   }
 
   @Bean
