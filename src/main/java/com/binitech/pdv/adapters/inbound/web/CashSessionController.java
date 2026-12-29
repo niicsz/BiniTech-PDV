@@ -89,7 +89,7 @@ public class CashSessionController implements CashSessionsApi {
   private Operator operator() {
     return new Operator(
         userProvider.getUserId(),
-        userProvider.getUsername(),
+        userProvider.getDisplayName(),
         userProvider.getTenantId(),
         userProvider.getUserRole());
   }
