@@ -10,6 +10,7 @@ import com.binitech.pdv.application.ports.inbound.CashSessionUseCasePort;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort;
 import com.binitech.pdv.application.ports.inbound.DataRetentionUseCasePort;
 import com.binitech.pdv.application.ports.inbound.DeliveryUseCasePort;
+import com.binitech.pdv.application.ports.inbound.NewsUseCasePort;
 import com.binitech.pdv.application.ports.inbound.PasswordResetUseCasePort;
 import com.binitech.pdv.application.ports.inbound.PixUseCasePort;
 import com.binitech.pdv.application.ports.inbound.PosSettingsUseCasePort;
@@ -35,6 +36,7 @@ import com.binitech.pdv.application.ports.outbound.DeliveryOrderRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.DeliveryStoreRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.EmailServicePort;
 import com.binitech.pdv.application.ports.outbound.InvoiceRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.NewsSeenRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.PinHashPort;
 import com.binitech.pdv.application.ports.outbound.PixChargeRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.PixGatewayPort;
@@ -60,6 +62,7 @@ import com.binitech.pdv.application.usecases.CustomerDirectory;
 import com.binitech.pdv.application.usecases.CustomerUseCaseImpl;
 import com.binitech.pdv.application.usecases.DataRetentionUseCaseImpl;
 import com.binitech.pdv.application.usecases.DeliveryUseCaseImpl;
+import com.binitech.pdv.application.usecases.NewsUseCaseImpl;
 import com.binitech.pdv.application.usecases.PasswordResetUseCaseImpl;
 import com.binitech.pdv.application.usecases.PixUseCaseImpl;
 import com.binitech.pdv.application.usecases.PosSettingsUseCaseImpl;
@@ -393,5 +396,10 @@ public class BeanConfig {
         tenantDataPurgePort,
         authenticationGateway,
         Clock.system(ZoneId.systemDefault()));
+  }
+
+  @Bean
+  public NewsUseCasePort newsUseCasePort(NewsSeenRepositoryPort repository) {
+    return new NewsUseCaseImpl(repository, Clock.systemUTC());
   }
 }
