@@ -1512,6 +1512,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorDTO'
 
+  /api/news/seen:
+    get:
+      tags: [News]
+      summary: Até que dia o usuário já viu as novidades do sistema
+      operationId: getNewsSeen
+      responses:
+        '200':
+          description: Dia da última novidade vista, ou vazio se nunca abriu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsSeenDTO'
+    put:
+      tags: [News]
+      summary: Marcar as novidades como vistas até um dia
+      operationId: markNewsSeen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewsSeenDTO'
+      responses:
+        '200':
+          description: Dia guardado. Nunca volta para trás.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsSeenDTO'
+        '400':
+          description: Data inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/auth/stores:
     get:
       tags: [Stores]
@@ -1677,6 +1713,48 @@ paths:
                 $ref: '#/components/schemas/ErrorDTO'
         '429':
           description: PIN bloqueado por tentativas erradas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
+  /api/pos/settings:
+    get:
+      tags: [PosSettings]
+      summary: Preferências do caixa da loja
+      operationId: getPosSettings
+      responses:
+        '200':
+          description: Preferências atuais, ou as padrão se a loja nunca salvou
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PosSettingsDTO'
+    put:
+      tags: [PosSettings]
+      summary: Alterar as preferências do caixa (administrador)
+      operationId: updatePosSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PosSettingsDTO'
+      responses:
+        '200':
+          description: Preferências salvas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PosSettingsDTO'
+        '400':
+          description: Preferências inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
           content:
             application/json:
               schema:
@@ -2502,6 +2580,8 @@ components:
       properties:
         id:
           type: string
+        channel:
+          $ref: '#/components/schemas/SaleChannelEnum'
         items:
           type: array
           items:
@@ -2814,6 +2894,28 @@ components:
           minimum: 0.01
           maximum: 10000000
 
+    PosSettingsDTO:
+      type: object
+      required: [receiptPrint, paymentMethods]
+      properties:
+        receiptPrint:
+          type: string
+          enum: [ASK, ALWAYS, NEVER]
+          description: Ao finalizar a venda, perguntar, sempre imprimir ou nunca imprimir o comprovante
+        paymentMethods:
+          type: array
+          minItems: 1
+          maxItems: 5
+          description: Formas de pagamento ligadas, na ordem dos botões do caixa
+          items:
+            $ref: '#/components/schemas/PaymentMethodEnum'
+        serviceFeePercent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 30
+          description: Taxa de serviço em percentual, sugerida no pagamento como acréscimo. 0 desliga.
+
     PaymentMethodEnum:
       type: string
       enum:
@@ -2972,6 +3074,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OpenCreditSaleDTO'
+
+    NewsSeenDTO:
+      type: object
+      properties:
+        seenUpTo:
+          type: string
+          format: date
+          description: Dia da novidade mais recente que o usuário já viu
 
     ReceiveCreditDTO:
       type: object
@@ -3487,6 +3597,24 @@ components:
           type: number
           format: double
 
+    SaleChannelEnum:
+      type: string
+      description: Por onde a venda entrou. Venda antiga, sem canal, conta como balcão.
+      enum:
+        - COUNTER
+        - DELIVERY
+
+    SalesChannelTotalDTO:
+      type: object
+      properties:
+        channel:
+          $ref: '#/components/schemas/SaleChannelEnum'
+        salesCount:
+          type: integer
+        salesTotal:
+          type: number
+          format: double
+
     ProductSalesSummaryDTO:
       type: object
       properties:
@@ -3528,6 +3656,11 @@ components:
           description: Fiado recebido neste caixa, por forma de pagamento
           items:
             $ref: '#/components/schemas/PaymentTotalDTO'
+        channels:
+          type: array
+          description: Vendas do caixa separadas por canal (balcão e delivery)
+          items:
+            $ref: '#/components/schemas/SalesChannelTotalDTO'
         cashSales:
           type: number
           format: double

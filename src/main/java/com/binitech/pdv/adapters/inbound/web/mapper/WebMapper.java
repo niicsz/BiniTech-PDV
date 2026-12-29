@@ -61,6 +61,7 @@ public interface WebMapper {
   @Mapping(target = "reviewReason", ignore = true)
   @Mapping(target = "reviewedBy", ignore = true)
   @Mapping(target = "reviewedAt", ignore = true)
+  @Mapping(target = "channel", ignore = true)
   Sale toDomain(CreateSaleDTO dto);
 
   @Mapping(target = "productDescription", ignore = true)

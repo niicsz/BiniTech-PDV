@@ -296,4 +296,19 @@ class HttpAuthenticationGatewayTest {
     gateway.purgeTenant("tenant1");
     server.verify();
   }
+
+  @Test
+  void warmUp_callsTheAuthHealthAndIgnoresFailures() {
+    server
+        .expect(requestTo("http://auth:8081/actuator/health"))
+        .andExpect(method(HttpMethod.GET))
+        .andRespond(withSuccess("{\"status\":\"UP\"}", MediaType.APPLICATION_JSON));
+    server
+        .expect(requestTo("http://auth:8081/actuator/health"))
+        .andRespond(withServiceUnavailable());
+
+    gateway.warmUp();
+    gateway.warmUp();
+    server.verify();
+  }
 }
