@@ -50,9 +50,15 @@ public class RequestMonitoringConfig {
   }
 
   @Bean
-  FilterRegistrationBean<RequestTimingFilter> requestTimingFilter(SlowRequestMonitor monitor) {
+  StartupWarmupToken startupWarmupToken() {
+    return new StartupWarmupToken();
+  }
+
+  @Bean
+  FilterRegistrationBean<RequestTimingFilter> requestTimingFilter(
+      SlowRequestMonitor monitor, StartupWarmupToken startupWarmupToken) {
     FilterRegistrationBean<RequestTimingFilter> registration =
-        new FilterRegistrationBean<>(new RequestTimingFilter(monitor));
+        new FilterRegistrationBean<>(new RequestTimingFilter(monitor, startupWarmupToken));
     registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
     registration.addUrlPatterns("/*");
     return registration;

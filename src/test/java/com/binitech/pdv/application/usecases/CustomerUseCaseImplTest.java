@@ -153,6 +153,33 @@ class CustomerUseCaseImplTest {
   }
 
   @Test
+  @DisplayName("Conta sem loja recebe o fiado das próprias vendas e não o de uma loja")
+  void accountWithoutStoreReceivesOnlyItsOwnCredit() {
+    Operator platform = new Operator("a1", "admin", null, Role.SUPER_ADMIN);
+    openSale("s1", null, 30);
+    openSale("s2", "t1", 30);
+    applyPayments();
+    CreditRequest own = request(List.of("s1"), null, null);
+    CreditRequest fromStore = request(List.of("s2"), null, null);
+
+    assertThatThrownBy(() -> useCase.receiveCredit(platform, fromStore))
+        .isInstanceOf(ResourceNotFoundException.class);
+    verify(sales, never()).addCreditPayment(any(), any());
+    assertThat(useCase.receiveCredit(platform, own)).isEqualTo(new CreditReceipt(30, 1, 0));
+  }
+
+  @Test
+  @DisplayName("A loja não recebe fiado de venda sem loja")
+  void storeDoesNotReceiveCreditWithoutStore() {
+    openSale("s1", null, 30);
+    CreditRequest request = request(List.of("s1"), null, null);
+
+    assertThatThrownBy(() -> useCase.receiveCredit(MANAGER, request))
+        .isInstanceOf(ResourceNotFoundException.class);
+    verify(sales, never()).addCreditPayment(any(), any());
+  }
+
+  @Test
   @DisplayName("Recusa venda de outra loja, já recebida, sem forma de pagamento ou sem venda")
   void refusesInvalidReceipts() {
     openCash("o1");

@@ -4,6 +4,7 @@ import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.ProductUnit;
 import com.binitech.pdv.utils.enums.RefundMethod;
+import com.binitech.pdv.utils.enums.SaleChannel;
 import com.binitech.pdv.utils.enums.SaleStatus;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -60,6 +61,7 @@ public class Sale {
   private List<CreditPayment> creditPayments;
   private int creditVersion;
   private String reviewReason;
+  private SaleChannel channel;
   private String reviewedBy;
   private Instant reviewedAt;
 
@@ -667,6 +669,18 @@ public class Sale {
 
   public void setApprovedBy(String approvedBy) {
     this.approvedBy = approvedBy;
+  }
+
+  public SaleChannel getChannel() {
+    return channel;
+  }
+
+  public void setChannel(SaleChannel channel) {
+    this.channel = channel;
+  }
+
+  public SaleChannel channelOrCounter() {
+    return channel == null ? SaleChannel.COUNTER : channel;
   }
 
   public String getReviewReason() {

@@ -38,6 +38,7 @@ import com.binitech.pdv.utils.enums.DeliveryPaymentMethod;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.PixChargeStatus;
 import com.binitech.pdv.utils.enums.Role;
+import com.binitech.pdv.utils.enums.SaleChannel;
 import com.binitech.pdv.utils.enums.TenantStatus;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -445,6 +446,7 @@ class DeliveryUseCaseImplTest {
 
     ArgumentCaptor<Sale> captor = ArgumentCaptor.forClass(Sale.class);
     verify(sales).createSale(captor.capture(), eq("user-1"), eq(TENANT));
+    assertEquals(SaleChannel.DELIVERY, captor.getValue().getChannel());
     Sale created = captor.getValue();
     assertEquals(1, created.getItems().size());
     assertEquals(Quantity.of(2), created.getItems().get(0).getQuantity());

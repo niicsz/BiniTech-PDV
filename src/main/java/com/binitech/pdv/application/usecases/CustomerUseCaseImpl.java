@@ -25,6 +25,7 @@ import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -214,7 +215,7 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
     Sale sale =
         sales
             .findById(id)
-            .filter(found -> operator.tenantId().equals(found.getTenantId()))
+            .filter(found -> Objects.equals(operator.tenantId(), found.getTenantId()))
             .orElseThrow(() -> new ResourceNotFoundException("Venda", "id", id));
     if (sale.hasCreditRequest(requestId)) {
       throw new BusinessException("Este recebimento já foi registrado.");

@@ -42,6 +42,8 @@ public interface AuthenticationGateway {
 
   void purgeTenant(String tenantId);
 
+  default void warmUp() {}
+
   java.util.Optional<RecoveryDelivery> requestRecovery(String username);
 
   void resetPassword(String token, String newPassword);

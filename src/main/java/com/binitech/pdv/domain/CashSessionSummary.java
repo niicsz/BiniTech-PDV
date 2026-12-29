@@ -3,6 +3,7 @@ package com.binitech.pdv.domain;
 import com.binitech.pdv.utils.enums.CashMovementType;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import com.binitech.pdv.utils.enums.RefundMethod;
+import com.binitech.pdv.utils.enums.SaleChannel;
 import java.math.BigDecimal;
 import java.util.EnumMap;
 import java.util.List;
@@ -20,7 +21,41 @@ public record CashSessionSummary(
     double supplies,
     double withdrawals,
     double expectedCash,
-    Map<PaymentMethod, Double> creditReceived) {
+    Map<PaymentMethod, Double> creditReceived,
+    Map<SaleChannel, ChannelTotal> channels) {
+
+  public record ChannelTotal(int salesCount, double salesTotal) {}
+
+  public CashSessionSummary {
+    channels = channels == null ? Map.of() : Map.copyOf(channels);
+  }
+
+  public CashSessionSummary(
+      int salesCount,
+      double salesTotal,
+      double discountTotal,
+      double surchargeTotal,
+      Map<PaymentMethod, Double> receivedByMethod,
+      double cashSales,
+      double cashRefunds,
+      double supplies,
+      double withdrawals,
+      double expectedCash,
+      Map<PaymentMethod, Double> creditReceived) {
+    this(
+        salesCount,
+        salesTotal,
+        discountTotal,
+        surchargeTotal,
+        receivedByMethod,
+        cashSales,
+        cashRefunds,
+        supplies,
+        withdrawals,
+        expectedCash,
+        creditReceived,
+        Map.of());
+  }
 
   public double creditReceivedCash() {
     return creditReceived.getOrDefault(PaymentMethod.CASH, 0.0);
@@ -34,6 +69,8 @@ public record CashSessionSummary(
     BigDecimal refunds = BigDecimal.ZERO;
     Map<PaymentMethod, BigDecimal> byMethod = new EnumMap<>(PaymentMethod.class);
     Map<PaymentMethod, BigDecimal> credit = new EnumMap<>(PaymentMethod.class);
+    Map<SaleChannel, Integer> channelCount = new EnumMap<>(SaleChannel.class);
+    Map<SaleChannel, BigDecimal> channelTotal = new EnumMap<>(SaleChannel.class);
     for (Sale sale : sales) {
       if (Objects.equals(sale.getCashSessionId(), session.getId())) {
         count++;
@@ -41,6 +78,9 @@ public record CashSessionSummary(
         discount = discount.add(Money.of(sale.getDiscount()));
         surcharge = surcharge.add(Money.of(sale.getSurcharge()));
         addPayments(sale, byMethod);
+        channelCount.merge(sale.channelOrCounter(), 1, Integer::sum);
+        channelTotal.merge(
+            sale.channelOrCounter(), Money.of(sale.getTotalAmount()), BigDecimal::add);
       }
       for (CreditPayment received : sale.creditReceipts()) {
         if (received.method() != null
@@ -76,7 +116,20 @@ public record CashSessionSummary(
         supplies.doubleValue(),
         withdrawals.doubleValue(),
         expected.doubleValue(),
-        amounts(credit));
+        amounts(credit),
+        channels(channelCount, channelTotal));
+  }
+
+  private static Map<SaleChannel, ChannelTotal> channels(
+      Map<SaleChannel, Integer> count, Map<SaleChannel, BigDecimal> total) {
+    Map<SaleChannel, ChannelTotal> channels = new EnumMap<>(SaleChannel.class);
+    count.forEach(
+        (channel, sales) ->
+            channels.put(
+                channel,
+                new ChannelTotal(
+                    sales, total.getOrDefault(channel, BigDecimal.ZERO).doubleValue())));
+    return channels;
   }
 
   private static Map<PaymentMethod, Double> amounts(Map<PaymentMethod, BigDecimal> totals) {
