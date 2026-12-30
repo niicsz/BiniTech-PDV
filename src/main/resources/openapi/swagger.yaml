@@ -3350,6 +3350,10 @@ components:
           type: string
           maxLength: 120
           description: Cliente do fiado, obrigatório na liberação de fiado
+        saleId:
+          type: string
+          maxLength: 64
+          description: Venda a cancelar, obrigatória na liberação de cancelamento
 
     OfflineRemovalDTO:
       type: object

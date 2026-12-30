@@ -19,7 +19,8 @@ public record Approval(
     Instant expiresAt,
     Instant usedAt,
     String saleId,
-    String customerName) {
+    String customerName,
+    String targetSaleId) {
 
   public static final Duration VALIDITY = Duration.ofMinutes(15);
   public static final int MAX_DESCRIPTION_LENGTH = 300;
@@ -38,9 +39,10 @@ public record Approval(
         && CustomerName.same(customerName, saleCustomerName);
   }
 
-  public boolean coversCancellation(String userId, double saleTotal) {
+  public boolean coversCancellation(String userId, String cancelledSaleId, double saleTotal) {
     return action == ApprovalAction.CANCEL_SALE
         && operatorId.equals(userId)
+        && cancelledSaleId.equals(targetSaleId)
         && Money.compare(total, saleTotal) == 0;
   }
 }

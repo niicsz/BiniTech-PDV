@@ -106,7 +106,7 @@ class SaleCancellationTest {
   @Test
   @DisplayName("Operador com liberação cancela uma vez só")
   void approvalWorksOnce() {
-    approvals.insert(approval("op1", 110.0));
+    approvals.insert(approval("op1", "v1", 110.0));
 
     useCase.cancelLastSale("v1", WITH_APPROVAL, "op1", "t1", Role.OPERATOR);
 
@@ -120,7 +120,7 @@ class SaleCancellationTest {
   @Test
   @DisplayName("Liberação de outro valor ou de outro operador não serve")
   void approvalMustMatch() {
-    approvals.insert(approval("op1", 90.0));
+    approvals.insert(approval("op1", "v1", 90.0));
     assertThatThrownBy(
             () -> useCase.cancelLastSale("v1", WITH_APPROVAL, "op1", "t1", Role.OPERATOR))
         .isInstanceOf(BusinessException.class);
@@ -131,9 +131,23 @@ class SaleCancellationTest {
   }
 
   @Test
+  @DisplayName("Liberação de outra venda do mesmo valor não serve")
+  void approvalBelongsToOneSale() {
+    approvals.insert(approval("op1", "v0", 110.0));
+
+    assertThatThrownBy(
+            () -> useCase.cancelLastSale("v1", WITH_APPROVAL, "op1", "t1", Role.OPERATOR))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("liberação do gerente");
+
+    assertThat(approvals.find("a1", "t1").orElseThrow().usedAt()).isNull();
+    verify(sales, never()).appendReturn(any(), anyInt());
+  }
+
+  @Test
   @DisplayName("Se o cancelamento falhar, a liberação volta a valer")
   void approvalIsReleasedOnFailure() {
-    approvals.insert(approval("op1", 110.0));
+    approvals.insert(approval("op1", "v1", 110.0));
     when(sales.appendReturn(any(Sale.class), anyInt())).thenReturn(false);
 
     assertThatThrownBy(
@@ -187,7 +201,7 @@ class SaleCancellationTest {
         .isInstanceOf(PermissionDeniedException.class);
   }
 
-  private static Approval approval(String operatorId, double total) {
+  private static Approval approval(String operatorId, String targetSaleId, double total) {
     Instant now = Instant.now();
     return new Approval(
         "a1",
@@ -204,6 +218,7 @@ class SaleCancellationTest {
         now.plus(Approval.VALIDITY),
         null,
         null,
-        null);
+        null,
+        targetSaleId);
   }
 }

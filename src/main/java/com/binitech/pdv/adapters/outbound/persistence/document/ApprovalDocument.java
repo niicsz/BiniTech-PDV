@@ -30,4 +30,5 @@ public class ApprovalDocument {
   private Instant usedAt;
   private String saleId;
   private String customerName;
+  private String targetSaleId;
 }

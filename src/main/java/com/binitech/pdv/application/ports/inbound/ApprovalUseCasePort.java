@@ -30,7 +30,8 @@ public interface ApprovalUseCasePort {
       double total,
       double discount,
       String description,
-      String customerName) {}
+      String customerName,
+      String saleId) {}
 
   record OfflineRemoval(String id, ApprovalAction action, String description, Instant at) {}
 

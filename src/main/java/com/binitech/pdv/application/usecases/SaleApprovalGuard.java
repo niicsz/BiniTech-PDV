@@ -155,7 +155,11 @@ public class SaleApprovalGuard {
   }
 
   public void authorizeCancellation(Sale sale, String approvalId, String userId, String tenantId) {
-    use(approvalId, tenantId, false, a -> a.coversCancellation(userId, sale.getTotalAmount()))
+    use(
+            approvalId,
+            tenantId,
+            false,
+            a -> a.coversCancellation(userId, sale.getId(), sale.getTotalAmount()))
         .orElseThrow(
             () -> new BusinessException("Cancelar a venda precisa da liberação do gerente."));
   }

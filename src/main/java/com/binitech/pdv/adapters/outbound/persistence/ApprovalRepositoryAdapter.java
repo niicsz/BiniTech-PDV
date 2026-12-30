@@ -205,6 +205,7 @@ public class ApprovalRepositoryAdapter implements ApprovalRepositoryPort {
         .usedAt(approval.usedAt())
         .saleId(approval.saleId())
         .customerName(approval.customerName())
+        .targetSaleId(approval.targetSaleId())
         .build();
   }
 
@@ -224,6 +225,7 @@ public class ApprovalRepositoryAdapter implements ApprovalRepositoryPort {
         document.getExpiresAt(),
         document.getUsedAt(),
         document.getSaleId(),
-        document.getCustomerName());
+        document.getCustomerName(),
+        document.getTargetSaleId());
   }
 }
