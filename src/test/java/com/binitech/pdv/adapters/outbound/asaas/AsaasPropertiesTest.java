@@ -1,4 +1,4 @@
-package com.binitech.pdv.config;
+package com.binitech.pdv.adapters.outbound.asaas;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

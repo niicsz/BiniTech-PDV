@@ -1,17 +1,16 @@
 package com.binitech.pdv.application.usecases;
 
-import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataProductRepository;
-import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataUserRepository;
 import com.binitech.pdv.application.ports.inbound.BillingUseCasePort;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayException;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort.CheckoutSession;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort.PlanChange;
 import com.binitech.pdv.application.ports.outbound.InvoiceRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
-import com.binitech.pdv.config.AsaasException;
-import com.binitech.pdv.config.AsaasGateway;
-import com.binitech.pdv.config.AsaasGateway.CheckoutSession;
-import com.binitech.pdv.config.BillingAsaasConfig;
+import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.domain.Invoice;
 import com.binitech.pdv.domain.PlanCatalog;
 import com.binitech.pdv.domain.PlanCatalog.PlanLimits;
@@ -60,27 +59,27 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   private final SubscriptionRepositoryPort subscriptionRepository;
   private final InvoiceRepositoryPort invoiceRepository;
   private final TenantRepositoryPort tenantRepository;
-  private final SpringDataProductRepository productRepository;
-  private final SpringDataUserRepository userRepository;
+  private final ProductRepositoryPort productRepository;
+  private final UserRepositoryPort userRepository;
   private final String frontendUrl;
-  private final AsaasGateway asaasGateway;
+  private final BillingGatewayPort billingGateway;
   private final CheckoutSessionRepositoryPort checkoutSessionRepository;
 
   public BillingUseCaseImpl(
       SubscriptionRepositoryPort subscriptionRepository,
       InvoiceRepositoryPort invoiceRepository,
       TenantRepositoryPort tenantRepository,
-      SpringDataProductRepository productRepository,
-      SpringDataUserRepository userRepository,
-      BillingAsaasConfig asaasConfig) {
+      ProductRepositoryPort productRepository,
+      UserRepositoryPort userRepository,
+      BillingCheckoutSettings checkoutSettings) {
     this.subscriptionRepository = subscriptionRepository;
     this.invoiceRepository = invoiceRepository;
     this.tenantRepository = tenantRepository;
     this.productRepository = productRepository;
     this.userRepository = userRepository;
-    this.frontendUrl = asaasConfig.frontendUrl();
-    this.asaasGateway = asaasConfig.asaasGateway();
-    this.checkoutSessionRepository = asaasConfig.checkoutSessionRepository();
+    this.frontendUrl = checkoutSettings.frontendUrl();
+    this.billingGateway = checkoutSettings.billingGateway();
+    this.checkoutSessionRepository = checkoutSettings.checkoutSessionRepository();
   }
 
   @Override
@@ -293,7 +292,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     }
     ensureNoActiveCardSubscription(tenantId);
     ensureOutsideAnnualLock(tenantId);
-    if (!asaasGateway.isConfigured()) {
+    if (!billingGateway.isConfigured()) {
       throw new BusinessException(
           "Pagamento online indisponível no momento. " + PAYMENT_SUPPORT_MESSAGE);
     }
@@ -303,7 +302,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     BillingCycle cycle = tenant.getBillingCycle();
     try {
       CheckoutSession checkout =
-          asaasGateway.createSubscriptionCheckout(
+          billingGateway.createSubscriptionCheckout(
               tenant,
               capitalize(tenant.getPlanId()),
               PlanCatalog.amount(tenant.getPlanId(), tenant.getExtraUsers(), cycle),
@@ -317,7 +316,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
           tenant.getExtraUsers(),
           cycle);
       return checkout.url();
-    } catch (AsaasException e) {
+    } catch (BillingGatewayException e) {
       log.error(
           "Falha ao criar checkout no Asaas: tenantId={} error={}",
           LogSanitizer.maskId(tenantId),
@@ -333,7 +332,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     if (PlanCatalog.isFree(tenant.getPlanId())) {
       throw new BusinessException("Plano cortesia não requer pagamento.");
     }
-    if (!asaasGateway.isConfigured()) {
+    if (!billingGateway.isConfigured()) {
       throw new BusinessException(
           "Pagamento via Pix indisponível no momento. " + PAYMENT_SUPPORT_MESSAGE);
     }
@@ -360,7 +359,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     String baseUrl = stripTrailingSlash(frontendUrl);
     try {
       CheckoutSession checkout =
-          asaasGateway.createPixCheckout(
+          billingGateway.createPixCheckout(
               tenant,
               planName,
               amount,
@@ -376,7 +375,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
               cycle),
           open.stream().map(Invoice::getId).filter(Objects::nonNull).toList());
       return checkout.url();
-    } catch (AsaasException e) {
+    } catch (BillingGatewayException e) {
       log.error(
           "Falha ao criar checkout Pix no Asaas: tenantId={} error={}",
           LogSanitizer.maskId(tenantId),
@@ -428,14 +427,14 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
       throw new BusinessException(
           "Assinatura ainda não vinculada ao pagamento online. " + PAYMENT_SUPPORT_MESSAGE);
     }
-    if (!asaasGateway.isConfigured()) {
+    if (!billingGateway.isConfigured()) {
       throw new BusinessException(
           "Gestão de assinatura indisponível no momento. " + PAYMENT_SUPPORT_MESSAGE);
     }
     Optional<String> invoiceUrl;
     try {
-      invoiceUrl = asaasGateway.findOpenPaymentUrl(subscription.getAsaasSubscriptionId());
-    } catch (AsaasException e) {
+      invoiceUrl = billingGateway.findOpenPaymentUrl(subscription.getAsaasSubscriptionId());
+    } catch (BillingGatewayException e) {
       log.error(
           "Falha ao consultar faturas no Asaas: tenantId={} error={}",
           LogSanitizer.maskId(tenantId),
@@ -808,7 +807,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
               + ". Desative operadores ou contrate usuários adicionais antes de mudar.");
     }
     int productLimit = PlanCatalog.getLimits(target).maxProducts();
-    long activeProducts = productRepository.countByTenantIdAndActiveTrue(tenantId);
+    long activeProducts = productRepository.countActiveByTenantId(tenantId);
     if (activeProducts > productLimit) {
       throw new BusinessException(
           "Você tem "
@@ -1005,7 +1004,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
 
   private PlanOverview startCardPlanChange(
       Tenant tenant, String plan, int extraUsers, BillingCycle cycle) {
-    if (!asaasGateway.isConfigured()) {
+    if (!billingGateway.isConfigured()) {
       throw new BusinessException(
           "Não foi possível atualizar a assinatura agora. " + PAYMENT_SUPPORT_MESSAGE);
     }
@@ -1014,7 +1013,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     String baseUrl = stripTrailingSlash(frontendUrl);
     try {
       CheckoutSession checkout =
-          asaasGateway.createSubscriptionCheckout(
+          billingGateway.createSubscriptionCheckout(
               tenant,
               planName,
               PlanCatalog.amount(plan, extraUsers, cycle),
@@ -1032,7 +1031,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
             cycle);
       }
       return overview(tenant, checkout.url());
-    } catch (AsaasException e) {
+    } catch (BillingGatewayException e) {
       log.error(
           "Falha ao criar checkout de troca de plano: tenantId={} error={}",
           LogSanitizer.maskId(tenant.getId()),
@@ -1082,8 +1081,8 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     }
     if (hasText(oldAsaasSubscriptionId)) {
       try {
-        asaasGateway.cancelSubscription(oldAsaasSubscriptionId);
-      } catch (AsaasException e) {
+        billingGateway.cancelSubscription(oldAsaasSubscriptionId);
+      } catch (BillingGatewayException e) {
         log.error(
             "Plano trocado, mas a assinatura antiga não foi cancelada no Asaas: tenantId={} subscriptionId={} error={}",
             LogSanitizer.maskId(tenant.getId()),
@@ -1153,9 +1152,9 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     }
     LocalDate creditedEnd = periodEnd.plusDays(creditDays);
     try {
-      asaasGateway.updateNextDueDate(asaasSubscriptionId, creditedEnd);
+      billingGateway.updateNextDueDate(asaasSubscriptionId, creditedEnd);
       return creditedEnd;
-    } catch (AsaasException e) {
+    } catch (BillingGatewayException e) {
       log.error(
           "Crédito do período anterior não aplicado; o Asaas recusou a nova data: tenantId={} subscriptionId={} error={}",
           LogSanitizer.maskId(change.tenantId()),
@@ -1173,8 +1172,8 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
     LocalDate originalDue =
         BillingCycle.orMonthly(change.cycle()).nextDue(LocalDate.now(ZoneId.systemDefault()));
     try {
-      asaasGateway.updateNextDueDate(asaasSubscriptionId, originalDue);
-    } catch (AsaasException e) {
+      billingGateway.updateNextDueDate(asaasSubscriptionId, originalDue);
+    } catch (BillingGatewayException e) {
       log.error(
           "Troca não gravada e a data do crédito ficou no Asaas: tenantId={} subscriptionId={} data={} error={}",
           LogSanitizer.maskId(change.tenantId()),
@@ -1198,7 +1197,7 @@ public class BillingUseCaseImpl implements BillingUseCasePort {
   }
 
   private long operatorsInUse(String tenantId) {
-    return userRepository.countByTenantIdAndRole(tenantId, "OPERATOR");
+    return userRepository.countByTenantIdAndRole(tenantId, Role.OPERATOR);
   }
 
   private static void ensureBillingManager(Role role) {

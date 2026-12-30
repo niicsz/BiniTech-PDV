@@ -12,9 +12,9 @@ import com.binitech.pdv.adapters.inbound.web.AsaasWebhookController.AsaasEvent;
 import com.binitech.pdv.adapters.inbound.web.AsaasWebhookController.AsaasPayment;
 import com.binitech.pdv.adapters.inbound.web.AsaasWebhookController.AsaasSubscription;
 import com.binitech.pdv.application.ports.inbound.BillingUseCasePort;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort;
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
-import com.binitech.pdv.config.AsaasGateway;
 import com.binitech.pdv.domain.Subscription;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.utils.enums.SubscriptionStatus;
@@ -36,13 +36,13 @@ class AsaasWebhookControllerTest {
   private static final String TOKEN = "token-seguro-com-mais-de-32-caracteres";
 
   @Mock private BillingUseCasePort billingUseCase;
-  @Mock private AsaasGateway asaasGateway;
+  @Mock private BillingGatewayPort billingGateway;
   @Mock private SubscriptionRepositoryPort subscriptionRepository;
   @Mock private TenantRepositoryPort tenantRepository;
 
   private AsaasWebhookController controller() {
     return new AsaasWebhookController(
-        billingUseCase, asaasGateway, subscriptionRepository, tenantRepository);
+        billingUseCase, billingGateway, subscriptionRepository, tenantRepository);
   }
 
   private AsaasEvent event(
@@ -53,7 +53,7 @@ class AsaasWebhookControllerTest {
   @Test
   @DisplayName("Token inválido resulta em 401 e nenhum processamento")
   void invalidToken_shouldReturn401() {
-    when(asaasGateway.isValidWebhookToken("errado")).thenReturn(false);
+    when(billingGateway.isValidWebhookToken("errado")).thenReturn(false);
 
     ResponseEntity<Void> response =
         controller()
@@ -68,8 +68,8 @@ class AsaasWebhookControllerTest {
   @Test
   @DisplayName("CHECKOUT_PAID ativa a assinatura com o id da assinatura do cliente")
   void checkoutPaid_shouldActivate() {
-    when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
-    when(asaasGateway.findActiveSubscriptionIds("cus_1")).thenReturn(List.of("sub_1"));
+    when(billingGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
+    when(billingGateway.findActiveSubscriptionIds("cus_1")).thenReturn(List.of("sub_1"));
 
     ResponseEntity<Void> response =
         controller()
@@ -88,7 +88,7 @@ class AsaasWebhookControllerTest {
   }
 
   private void payCheckout() {
-    when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
+    when(billingGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
     controller()
         .handleWebhook(
             event("CHECKOUT_PAID", new AsaasCheckout("chk", "cus_1", "t2"), null, null), TOKEN);
@@ -97,7 +97,7 @@ class AsaasWebhookControllerTest {
   @Test
   @DisplayName("Com duas lojas do mesmo cliente, usa a assinatura que ainda não é de nenhuma")
   void checkoutPaid_shouldIgnoreSubscriptionsOfOtherStores() {
-    when(asaasGateway.findActiveSubscriptionIds("cus_1"))
+    when(billingGateway.findActiveSubscriptionIds("cus_1"))
         .thenReturn(List.of("sub_loja1", "sub_nova"));
     boundTo("sub_loja1", "t1");
 
@@ -109,7 +109,7 @@ class AsaasWebhookControllerTest {
   @Test
   @DisplayName("Aviso repetido continua com a assinatura da própria loja, nunca com a da outra")
   void checkoutPaid_shouldNeverBorrowAnotherStoreSubscription() {
-    when(asaasGateway.findActiveSubscriptionIds("cus_1"))
+    when(billingGateway.findActiveSubscriptionIds("cus_1"))
         .thenReturn(List.of("sub_loja2", "sub_loja1"), List.of("sub_loja1"));
     boundTo("sub_loja2", "t2");
     boundTo("sub_loja1", "t1");
@@ -124,7 +124,7 @@ class AsaasWebhookControllerTest {
   @Test
   @DisplayName("PAYMENT_CONFIRMED confirma o pagamento da assinatura")
   void paymentConfirmed_shouldMarkPaid() {
-    when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
+    when(billingGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
 
     controller()
         .handleWebhook(
@@ -141,7 +141,7 @@ class AsaasWebhookControllerTest {
   @Test
   @DisplayName("Renovação repassa o vencimento da cobrança e ignora data inválida")
   void paymentConfirmed_shouldPassDueDate() {
-    when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
+    when(billingGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
 
     controller()
         .handleWebhook(
@@ -168,7 +168,7 @@ class AsaasWebhookControllerTest {
   @Test
   @DisplayName("PAYMENT_RECEIVED de cartão é ignorado (já tratado no PAYMENT_CONFIRMED)")
   void paymentReceivedCreditCard_shouldBeIgnored() {
-    when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
+    when(billingGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
 
     controller()
         .handleWebhook(
@@ -185,7 +185,7 @@ class AsaasWebhookControllerTest {
   @Test
   @DisplayName("PAYMENT_RECEIVED via Pix confirma o pagamento")
   void paymentReceivedPix_shouldMarkPaid() {
-    when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
+    when(billingGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
 
     controller()
         .handleWebhook(
@@ -202,7 +202,7 @@ class AsaasWebhookControllerTest {
   @Test
   @DisplayName("PAYMENT_RECEIVED de checkout Pix avulso confirma pela sessão do checkout")
   void paymentReceivedDetachedPix_shouldConfirmByCheckoutSession() {
-    when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
+    when(billingGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
 
     controller()
         .handleWebhook(
@@ -219,7 +219,7 @@ class AsaasWebhookControllerTest {
   @Test
   @DisplayName("PAYMENT_OVERDUE registra falha de pagamento")
   void paymentOverdue_shouldRecordFailure() {
-    when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
+    when(billingGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
 
     controller()
         .handleWebhook(
@@ -236,7 +236,7 @@ class AsaasWebhookControllerTest {
   @Test
   @DisplayName("SUBSCRIPTION_DELETED cancela assinatura e tenant")
   void subscriptionDeleted_shouldCancel() {
-    when(asaasGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
+    when(billingGateway.isValidWebhookToken(TOKEN)).thenReturn(true);
     Subscription subscription = new Subscription();
     subscription.setTenantId("t1");
     subscription.setStatus(SubscriptionStatus.ACTIVE);

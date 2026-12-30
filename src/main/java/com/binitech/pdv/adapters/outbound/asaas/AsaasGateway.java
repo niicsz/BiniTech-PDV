@@ -1,5 +1,7 @@
-package com.binitech.pdv.config;
+package com.binitech.pdv.adapters.outbound.asaas;
 
+import com.binitech.pdv.application.ports.outbound.BillingGatewayException;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.utils.enums.BillingCycle;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -24,7 +26,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 @Component
-public class AsaasGateway {
+public class AsaasGateway implements BillingGatewayPort {
 
   private static final Logger log = LoggerFactory.getLogger(AsaasGateway.class);
   private static final DateTimeFormatter DUE_DATE_FORMAT =
@@ -59,14 +61,17 @@ public class AsaasGateway {
     }
   }
 
+  @Override
   public boolean isConfigured() {
     return properties.isConfigured();
   }
 
+  @Override
   public boolean isValidWebhookToken(String token) {
     return properties.isValidWebhookToken(token);
   }
 
+  @Override
   public CheckoutSession createSubscriptionCheckout(
       Tenant tenant,
       String planName,
@@ -93,6 +98,7 @@ public class AsaasGateway {
             new SubscriptionRule(billingCycle.name(), firstDueDate)));
   }
 
+  @Override
   public CheckoutSession createPixCheckout(
       Tenant tenant,
       String planName,
@@ -126,7 +132,7 @@ public class AsaasGateway {
               .retrieve()
               .body(CheckoutResponse.class);
       if (response == null || response.id() == null) {
-        throw new AsaasException("Asaas não retornou o id do checkout", null);
+        throw new BillingGatewayException("Asaas não retornou o id do checkout", null);
       }
       String url =
           response.link() != null && !response.link().isBlank()
@@ -134,14 +140,14 @@ public class AsaasGateway {
               : properties.checkoutUrl(response.id());
       return new CheckoutSession(response.id(), url);
     } catch (RestClientResponseException e) {
-      throw new AsaasException(
+      throw new BillingGatewayException(
           "Asaas recusou o checkout: HTTP "
               + e.getStatusCode().value()
               + " "
               + truncate(e.getResponseBodyAsString()),
           e);
     } catch (RestClientException e) {
-      throw new AsaasException("Falha ao criar checkout no Asaas", e);
+      throw new BillingGatewayException("Falha ao criar checkout no Asaas", e);
     }
   }
 
@@ -152,21 +158,23 @@ public class AsaasGateway {
     return value.length() > 500 ? value.substring(0, 500) : value;
   }
 
+  @Override
   public void cancelSubscription(String subscriptionId) {
     try {
       client.delete().uri("/subscriptions/{id}", subscriptionId).retrieve().toBodilessEntity();
     } catch (RestClientResponseException e) {
-      throw new AsaasException(
+      throw new BillingGatewayException(
           "Asaas recusou o cancelamento da assinatura: HTTP "
               + e.getStatusCode().value()
               + " "
               + truncate(e.getResponseBodyAsString()),
           e);
     } catch (RestClientException e) {
-      throw new AsaasException("Falha ao cancelar a assinatura no Asaas", e);
+      throw new BillingGatewayException("Falha ao cancelar a assinatura no Asaas", e);
     }
   }
 
+  @Override
   public void updateNextDueDate(String subscriptionId, LocalDate nextDueDate) {
     try {
       client
@@ -177,17 +185,19 @@ public class AsaasGateway {
           .retrieve()
           .toBodilessEntity();
     } catch (RestClientResponseException e) {
-      throw new AsaasException(
+      throw new BillingGatewayException(
           "Asaas recusou a nova data de cobrança da assinatura: HTTP "
               + e.getStatusCode().value()
               + " "
               + truncate(e.getResponseBodyAsString()),
           e);
     } catch (RestClientException e) {
-      throw new AsaasException("Falha ao mudar a data de cobrança da assinatura no Asaas", e);
+      throw new BillingGatewayException(
+          "Falha ao mudar a data de cobrança da assinatura no Asaas", e);
     }
   }
 
+  @Override
   public List<String> findActiveSubscriptionIds(String customerId) {
     try {
       Page<IdOnly> page =
@@ -206,10 +216,11 @@ public class AsaasGateway {
           ? List.of()
           : page.data().stream().map(IdOnly::id).toList();
     } catch (RestClientException e) {
-      throw new AsaasException("Falha ao consultar assinaturas no Asaas", e);
+      throw new BillingGatewayException("Falha ao consultar assinaturas no Asaas", e);
     }
   }
 
+  @Override
   public Optional<String> findOpenPaymentUrl(String subscriptionId) {
     for (String status : List.of("OVERDUE", "PENDING")) {
       Optional<String> url = findPaymentUrl(subscriptionId, status);
@@ -236,7 +247,7 @@ public class AsaasGateway {
               .body(new ParameterizedTypeReference<Page<PaymentSummary>>() {});
       return firstOf(page).map(PaymentSummary::invoiceUrl);
     } catch (RestClientException e) {
-      throw new AsaasException("Falha ao consultar cobranças no Asaas", e);
+      throw new BillingGatewayException("Falha ao consultar cobranças no Asaas", e);
     }
   }
 
@@ -246,8 +257,6 @@ public class AsaasGateway {
     }
     return Optional.ofNullable(page.data().get(0));
   }
-
-  public record CheckoutSession(String id, String url) {}
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
   record CheckoutRequest(
