@@ -29,6 +29,13 @@ public interface SpringDataSaleRepository extends MongoRepository<SaleDocument, 
 
   List<SaleDocument> findAllByTenantId(String tenantId, Pageable pageable);
 
+  @Query(
+      value =
+          "{ 'tenantId': ?0, 'userId': ?1, 'timestamp': { $gte: ?2 }, 'channel': { $ne: 'DELIVERY' } }",
+      sort = "{ 'timestamp': -1 }")
+  List<SaleDocument> findCounterSalesOfOperator(
+      String tenantId, String userId, Instant since, Pageable pageable);
+
   Optional<SaleDocument> findByTenantIdAndClientSaleId(String tenantId, String clientSaleId);
 
   @Query("{ 'timestamp': { $gte: ?0, $lt: ?1 }, 'tenantId': ?2 }")

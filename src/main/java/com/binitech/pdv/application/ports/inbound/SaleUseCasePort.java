@@ -3,9 +3,11 @@ package com.binitech.pdv.application.ports.inbound;
 import com.binitech.pdv.domain.ProductSalesSummary;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleReturnRequest;
+import com.binitech.pdv.utils.enums.RefundMethod;
 import com.binitech.pdv.utils.enums.Role;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 public interface SaleUseCasePort {
 
@@ -35,6 +37,13 @@ public interface SaleUseCasePort {
   List<Sale> listDebtors(String tenantId);
 
   Sale markAsPaid(String id, String userId, String tenantId, Role role);
+
+  Optional<Sale> findLastSale(String userId, String tenantId);
+
+  Sale cancelLastSale(
+      String id, SaleCancellation cancellation, String userId, String tenantId, Role role);
+
+  record SaleCancellation(RefundMethod refundMethod, String approvalId) {}
 
   Sale registerReturn(
       String id, SaleReturnRequest request, String userId, String tenantId, Role role);

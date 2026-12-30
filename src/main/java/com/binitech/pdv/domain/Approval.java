@@ -37,4 +37,10 @@ public record Approval(
         && Money.compare(credit, total) <= 0
         && CustomerName.same(customerName, saleCustomerName);
   }
+
+  public boolean coversCancellation(String userId, double saleTotal) {
+    return action == ApprovalAction.CANCEL_SALE
+        && operatorId.equals(userId)
+        && Money.compare(total, saleTotal) == 0;
+  }
 }
