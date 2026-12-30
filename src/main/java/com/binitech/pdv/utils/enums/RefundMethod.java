@@ -5,5 +5,6 @@ public enum RefundMethod {
   PIX,
   CREDIT_CARD,
   DEBIT_CARD,
-  DEBT_DEDUCTION
+  DEBT_DEDUCTION,
+  STORE_CREDIT
 }

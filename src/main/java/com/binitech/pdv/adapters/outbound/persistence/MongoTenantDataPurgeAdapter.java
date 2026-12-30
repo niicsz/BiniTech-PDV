@@ -21,6 +21,7 @@ import com.binitech.pdv.adapters.outbound.persistence.document.ProductImportRece
 import com.binitech.pdv.adapters.outbound.persistence.document.PromotionDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.SaleDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.ScaleSettingsDocument;
+import com.binitech.pdv.adapters.outbound.persistence.document.StoreCreditDocument;
 import com.binitech.pdv.adapters.outbound.persistence.document.UserDocument;
 import com.binitech.pdv.application.ports.outbound.TenantDataPurgePort;
 import java.util.List;
@@ -37,6 +38,7 @@ public class MongoTenantDataPurgeAdapter implements TenantDataPurgePort {
           CheckoutSessionDocument.class,
           SaleDocument.class,
           CustomerDocument.class,
+          StoreCreditDocument.class,
           NewsSeenDocument.class,
           ProductDocument.class,
           ProductImportReceiptDocument.class,

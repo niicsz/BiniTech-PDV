@@ -48,6 +48,7 @@ import com.binitech.pdv.application.ports.outbound.PromotionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SaleEventPublisherPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.ScaleSettingsRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.StoreCreditRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantDataPurgePort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
@@ -74,6 +75,7 @@ import com.binitech.pdv.application.usecases.SaleApprovalGuard;
 import com.binitech.pdv.application.usecases.SaleFiscalPublisher;
 import com.binitech.pdv.application.usecases.SaleUseCaseImpl;
 import com.binitech.pdv.application.usecases.SalesResultUseCaseImpl;
+import com.binitech.pdv.application.usecases.StoreCreditLedger;
 import com.binitech.pdv.application.usecases.StoreNetworkUseCaseImpl;
 import com.binitech.pdv.application.usecases.TenantUseCaseImpl;
 import com.binitech.pdv.application.usecases.TrialNurtureUseCaseImpl;
@@ -133,6 +135,7 @@ public class BeanConfig {
       PreSaleRepositoryPort preSaleRepositoryPort,
       PromotionRepositoryPort promotionRepositoryPort,
       CustomerDirectory customerDirectory,
+      StoreCreditLedger storeCreditLedger,
       ApprovalRepositoryPort approvalRepositoryPort) {
     log.info("Configurando SaleUseCasePort");
     return new SaleUseCaseImpl(
@@ -145,7 +148,8 @@ public class BeanConfig {
             preSaleRepositoryPort,
             promotionRepositoryPort,
             new SaleApprovalGuard(approvalRepositoryPort, Clock.systemUTC()),
-            customerDirectory));
+            customerDirectory,
+            storeCreditLedger));
   }
 
   @Bean
@@ -154,16 +158,26 @@ public class BeanConfig {
   }
 
   @Bean
+  public StoreCreditLedger storeCreditLedger(
+      StoreCreditRepositoryPort storeCreditRepositoryPort,
+      CustomerRepositoryPort customerRepositoryPort) {
+    return new StoreCreditLedger(
+        storeCreditRepositoryPort, customerRepositoryPort, Clock.systemUTC());
+  }
+
+  @Bean
   public CustomerUseCasePort customerUseCasePort(
       CustomerRepositoryPort customerRepositoryPort,
       SaleRepositoryPort saleRepositoryPort,
       CashSessionRepositoryPort cashSessionRepositoryPort,
-      CustomerDirectory customerDirectory) {
+      CustomerDirectory customerDirectory,
+      StoreCreditLedger storeCreditLedger) {
     return new CustomerUseCaseImpl(
         customerRepositoryPort,
         saleRepositoryPort,
         cashSessionRepositoryPort,
         customerDirectory,
+        storeCreditLedger,
         Clock.systemUTC());
   }
 

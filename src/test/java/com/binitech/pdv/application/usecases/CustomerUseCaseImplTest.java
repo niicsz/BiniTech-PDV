@@ -15,6 +15,7 @@ import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CreditRequ
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CustomerAccount;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CustomerDraft;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.Operator;
+import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.StoreCreditAdjustment;
 import com.binitech.pdv.application.ports.outbound.CashSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
 import com.binitech.pdv.domain.CashSession;
@@ -41,6 +42,7 @@ class CustomerUseCaseImplTest {
   private static final Operator MANAGER = new Operator("g1", "gabi", "t1", Role.TENANT_ADMIN);
 
   private final InMemoryCustomers customers = new InMemoryCustomers();
+  private final InMemoryStoreCredits credits = new InMemoryStoreCredits();
   private final SaleRepositoryPort sales = mock(SaleRepositoryPort.class);
   private final CashSessionRepositoryPort cash = mock(CashSessionRepositoryPort.class);
   private final CustomerUseCaseImpl useCase =
@@ -49,6 +51,7 @@ class CustomerUseCaseImplTest {
           sales,
           cash,
           new CustomerDirectory(customers, Clock.systemUTC()),
+          new StoreCreditLedger(credits, customers, Clock.systemUTC()),
           Clock.systemUTC());
 
   private static CustomerDraft draft(String name, String phone) {
@@ -100,6 +103,36 @@ class CustomerUseCaseImplTest {
     Operator otherStore = new Operator("g2", "outra", "t2", Role.TENANT_ADMIN);
     assertThatThrownBy(() -> useCase.get(otherStore, id))
         .isInstanceOf(ResourceNotFoundException.class);
+  }
+
+  @Test
+  @DisplayName("Só o administrador lança crédito, com motivo, e nunca abaixo de zero")
+  void adjustsStoreCredit() {
+    String id = useCase.create(OPERATOR, draft("Ana", "11988887777")).customer().id();
+    StoreCreditAdjustment gift = new StoreCreditAdjustment(true, 50.0, " vale ", "r1");
+
+    assertThatThrownBy(() -> useCase.adjustStoreCredit(OPERATOR, id, gift))
+        .isInstanceOf(PermissionDeniedException.class);
+    useCase.adjustStoreCredit(MANAGER, id, gift);
+    assertThat(useCase.adjustStoreCredit(MANAGER, id, gift).balance()).isEqualTo(50.0);
+
+    StoreCreditAdjustment tooMuch = new StoreCreditAdjustment(false, 50.01, "erro", "r2");
+    assertThatThrownBy(() -> useCase.adjustStoreCredit(MANAGER, id, tooMuch))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("R$ 50,00");
+    StoreCreditAdjustment noReason = new StoreCreditAdjustment(true, 5.0, " ", "r3");
+    assertThatThrownBy(() -> useCase.adjustStoreCredit(MANAGER, id, noReason))
+        .hasMessageContaining("motivo");
+    StoreCreditAdjustment nothing = new StoreCreditAdjustment(true, 0.001, "x", "r4");
+    assertThatThrownBy(() -> useCase.adjustStoreCredit(MANAGER, id, nothing))
+        .hasMessageContaining("maior que zero");
+
+    assertThat(useCase.get(OPERATOR, id).storeCredit()).isEqualTo(50.0);
+    assertThatThrownBy(() -> useCase.delete(MANAGER, id)).hasMessageContaining("crédito na loja");
+    useCase.adjustStoreCredit(MANAGER, id, new StoreCreditAdjustment(false, 50.0, "fim", "r5"));
+    assertThat(useCase.storeCredit(OPERATOR, id).entries()).hasSize(2);
+    useCase.delete(MANAGER, id);
+    assertThat(customers.byId).isEmpty();
   }
 
   @Test

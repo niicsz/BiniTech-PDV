@@ -210,7 +210,9 @@ public class DeliveryUseCaseImpl implements DeliveryUseCasePort {
     ensureFeature();
     DeliveryOrder order = order(orderId, tenantId);
     PaymentMethod paidWith = order.isPaid() ? PaymentMethod.PIX : method;
-    if (paidWith == null || paidWith == PaymentMethod.CREDIARIO) {
+    if (paidWith == null
+        || paidWith == PaymentMethod.CREDIARIO
+        || paidWith == PaymentMethod.STORE_CREDIT) {
       throw new BusinessException("Escolha como o cliente pagou: dinheiro, cartão ou Pix.");
     }
     order.ensureCanComplete();

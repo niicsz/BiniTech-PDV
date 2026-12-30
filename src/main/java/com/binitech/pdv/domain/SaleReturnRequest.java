@@ -8,4 +8,14 @@ public record SaleReturnRequest(
     Map<String, BigDecimal> quantities,
     RefundMethod refundMethod,
     String reason,
-    boolean restock) {}
+    boolean restock,
+    String customerId) {
+
+  public SaleReturnRequest(
+      Map<String, BigDecimal> quantities,
+      RefundMethod refundMethod,
+      String reason,
+      boolean restock) {
+    this(quantities, refundMethod, reason, restock, null);
+  }
+}

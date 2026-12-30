@@ -91,7 +91,7 @@ public record CashSessionSummary(
       for (SaleReturn saleReturn : sale.getReturns()) {
         if (Objects.equals(saleReturn.getCashSessionId(), session.getId())
             && saleReturn.getRefundMethod() == RefundMethod.CASH) {
-          refunds = refunds.add(Money.of(saleReturn.getRefundAmount()));
+          refunds = refunds.add(Money.of(saleReturn.moneyRefunded()));
         }
       }
     }

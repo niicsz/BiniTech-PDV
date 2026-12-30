@@ -18,6 +18,8 @@ public class SaleReturn {
   private boolean restocked;
   private boolean fiscalPending;
   private String cashSessionId;
+  private String customerId;
+  private double storeCredit;
 
   public String getId() {
     return id;
@@ -97,6 +99,26 @@ public class SaleReturn {
 
   public void setFiscalPending(boolean fiscalPending) {
     this.fiscalPending = fiscalPending;
+  }
+
+  public double moneyRefunded() {
+    return Money.of(refundAmount).subtract(Money.of(storeCredit)).doubleValue();
+  }
+
+  public String getCustomerId() {
+    return customerId;
+  }
+
+  public void setCustomerId(String customerId) {
+    this.customerId = customerId;
+  }
+
+  public double getStoreCredit() {
+    return storeCredit;
+  }
+
+  public void setStoreCredit(double storeCredit) {
+    this.storeCredit = storeCredit;
   }
 
   public String getCashSessionId() {

@@ -68,18 +68,20 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
   private final PromotionRepositoryPort promotions;
   private final SaleApprovalGuard approvals;
   private final CustomerDirectory customers;
+  private final StoreCreditLedger storeCredit;
 
   public record Extras(
       PreSaleRepositoryPort preSales,
       PromotionRepositoryPort promotions,
       SaleApprovalGuard approvals,
-      CustomerDirectory customers) {
+      CustomerDirectory customers,
+      StoreCreditLedger storeCredit) {
 
     public Extras(
         PreSaleRepositoryPort preSales,
         PromotionRepositoryPort promotions,
         SaleApprovalGuard approvals) {
-      this(preSales, promotions, approvals, null);
+      this(preSales, promotions, approvals, null, null);
     }
   }
 
@@ -149,6 +151,7 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     this.promotions = extras.promotions();
     this.approvals = extras.approvals();
     this.customers = extras.customers();
+    this.storeCredit = extras.storeCredit();
   }
 
   @Override
@@ -236,14 +239,20 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       customers.registerCreditCustomer(sale, tenantId);
     }
     Sale saved;
+    StoreCreditLedger.Movement creditUse = null;
     try {
+      creditUse = chargeStoreCredit(sale, userId, tenantId);
       saved = persist(sale, productsById, tenantId);
     } catch (RuntimeException e) {
+      undoStoreCredit(creditUse);
       authorization.revoke().accept(sale);
       return findByClientSaleId(sale, tenantId).orElseThrow(() -> e);
     }
     if (approvals != null) {
       approvals.attach(saved, tenantId);
+    }
+    if (creditUse != null) {
+      storeCredit.attachSale(creditUse, saved.getId());
     }
     publishToFiscal(saved, productsById);
     if (log.isDebugEnabled()) {
@@ -253,6 +262,26 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
           saved.getTotalAmount());
     }
     return saved;
+  }
+
+  private StoreCreditLedger.Movement chargeStoreCredit(Sale sale, String userId, String tenantId) {
+    if (sale.storeCreditUsed() <= 0) {
+      return null;
+    }
+    return ledger().charge(sale, userId, tenantId);
+  }
+
+  private void undoStoreCredit(StoreCreditLedger.Movement movement) {
+    if (movement != null) {
+      storeCredit.undo(movement);
+    }
+  }
+
+  private StoreCreditLedger ledger() {
+    if (storeCredit == null) {
+      throw new BusinessException("Crédito na loja indisponível.");
+    }
+    return storeCredit;
   }
 
   private void identifyCustomer(Sale sale, String tenantId) {
@@ -313,6 +342,9 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       openPreSale(sale.getPreSaleId(), tenantId);
     }
     identifyCustomer(sale, tenantId);
+    if (sale.storeCreditUsed() > 0) {
+      ledger().requireBalance(sale, tenantId);
+    }
     if (approvals != null) {
       approvals.authorize(sale, userId, tenantId, role);
     }
@@ -337,6 +369,9 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
     }
     if (hasPreSale(sale)) {
       throw new BusinessException("Comanda não pode ser fechada numa venda feita sem internet.");
+    }
+    if (sale.storeCreditUsed() > 0) {
+      throw new BusinessException("O crédito na loja só pode ser usado com internet.");
     }
     LocalDateTime oldest =
         LocalDateTime.now(ZoneId.systemDefault()).minusDays(OFFLINE_MAX_AGE_DAYS);
@@ -766,7 +801,8 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
                         SaleItem::getProductId, SaleItem::getQuantity, BigDecimal::add)),
             cancellation.refundMethod(),
             CANCELLATION_REASON,
-            true);
+            true,
+            cancellation.customerId());
     if (isPrivileged(role)) {
       return saveReturn(sale, everything, userId, tenantId);
     }
@@ -800,7 +836,11 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       saleReturn.setCashSessionId(openCashSessionId(tenantId, userId));
     }
 
-    if (!saleRepository.appendReturn(sale, expectedVersion)) {
+    StoreCreditLedger.Movement creditBack = null;
+    if (saleReturn.getStoreCredit() > 0) {
+      creditBack = ledger().giveBack(sale, saleReturn);
+    }
+    if (!appendReturn(sale, expectedVersion, creditBack)) {
       if (log.isWarnEnabled()) {
         log.warn("Devolução concorrente na mesma venda: id={}", LogSanitizer.maskId(id));
       }
@@ -822,6 +862,19 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
           saleReturn.isRestocked());
     }
     return sale;
+  }
+
+  private boolean appendReturn(
+      Sale sale, int expectedVersion, StoreCreditLedger.Movement creditBack) {
+    boolean appended = false;
+    try {
+      appended = saleRepository.appendReturn(sale, expectedVersion);
+    } finally {
+      if (!appended) {
+        undoStoreCredit(creditBack);
+      }
+    }
+    return appended;
   }
 
   private void publishReturnToFiscal(Sale sale, SaleReturn saleReturn) {

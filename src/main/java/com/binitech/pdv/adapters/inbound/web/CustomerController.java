@@ -1,24 +1,31 @@
 package com.binitech.pdv.adapters.inbound.web;
 
 import com.binitech.pdv.adapters.inbound.web.generated.api.CustomersApi;
+import com.binitech.pdv.adapters.inbound.web.generated.model.AdjustStoreCreditDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.CreditReceiptDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.CustomerAccountDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.CustomerSummaryDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.OpenCreditSaleDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.ReceiveCreditDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.SaveCustomerDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.StoreCreditDTO;
+import com.binitech.pdv.adapters.inbound.web.generated.model.StoreCreditEntryDTO;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CreditReceipt;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CreditRequest;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CustomerAccount;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.CustomerDraft;
 import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.Operator;
+import com.binitech.pdv.application.ports.inbound.CustomerUseCasePort.StoreCreditAdjustment;
 import com.binitech.pdv.domain.Customer;
 import com.binitech.pdv.domain.PhoneNumber;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.domain.SaleItem;
+import com.binitech.pdv.domain.StoreCredit;
+import com.binitech.pdv.domain.StoreCreditEntry;
 import com.binitech.pdv.utils.enums.PaymentMethod;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -82,6 +89,41 @@ public class CustomerController implements CustomersApi {
             .remaining(receipt.remaining()));
   }
 
+  @Override
+  public ResponseEntity<StoreCreditDTO> getStoreCredit(String id) {
+    return ResponseEntity.ok(toDto(customers.storeCredit(operator(), id)));
+  }
+
+  @Override
+  public ResponseEntity<StoreCreditDTO> adjustStoreCredit(String id, AdjustStoreCreditDTO dto) {
+    return ResponseEntity.ok(
+        toDto(
+            customers.adjustStoreCredit(
+                operator(),
+                id,
+                new StoreCreditAdjustment(
+                    dto.getOperation() == AdjustStoreCreditDTO.OperationEnum.ADD,
+                    dto.getAmount(),
+                    dto.getReason(),
+                    dto.getRequestId().toString()))));
+  }
+
+  private static StoreCreditDTO toDto(StoreCredit credit) {
+    return new StoreCreditDTO()
+        .balance(credit.balance())
+        .entries(credit.entries().reversed().stream().map(CustomerController::toDto).toList());
+  }
+
+  private static StoreCreditEntryDTO toDto(StoreCreditEntry entry) {
+    return new StoreCreditEntryDTO()
+        .type(StoreCreditEntryDTO.TypeEnum.fromValue(entry.type().name()))
+        .amount(entry.amount())
+        .saleId(entry.saleId())
+        .reason(entry.reason())
+        .at(entry.at().atOffset(ZoneOffset.UTC))
+        .username(entry.username());
+  }
+
   private Operator operator() {
     return new Operator(
         userProvider.getUserId(),
@@ -110,6 +152,7 @@ public class CustomerController implements CustomersApi {
         .document(customer.document())
         .notes(customer.notes())
         .openCredit(account.openCredit())
+        .storeCredit(account.storeCredit())
         .openSales(account.openSales().stream().map(CustomerController::toDto).toList());
   }
 

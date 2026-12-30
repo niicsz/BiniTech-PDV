@@ -36,6 +36,7 @@ O **BiniTech PDV** é uma plataforma SaaS de frente de caixa onde cada cliente (
 - **Tela de PDV** — Leitura rápida por código de barras ou pesquisa por nome do produto (autocompletar), carrinho de compras e finalização de venda.
 - **Múltiplas formas de pagamento** — Dinheiro, Cartão de Crédito, Cartão de Débito, PIX e Crediário (Fiado), com suporte a pagamento misto na mesma venda.
 - **Crediário / Fiado** — Vendas no crediário com registro de nome e telefone do cliente. Controle completo de devedores com opção de marcar como pago.
+- **Crédito na loja** — Saldo a favor do cliente, com extrato. Entra pela devolução ou por lançamento do administrador e paga compras futuras, sem nunca ficar negativo.
 - **Gestão de Devedores** — Tela dedicada para vendas pendentes no crediário, agrupadas por cliente, com indicador de dias em atraso e link direto para WhatsApp.
 - **Venda sem estoque** — Ao tentar vender um produto sem estoque suficiente, o sistema oferece atualizar o estoque automaticamente ou vender mesmo assim (`skipStockValidation`).
 - **Alerta de estoque baixo** — Após finalizar uma venda, alerta automaticamente quando produtos vendidos ficam com estoque abaixo de 5 unidades.

@@ -259,6 +259,7 @@ public class ResendEmailServiceAdapter {
       case "DEBIT_CARD" -> "Débito";
       case "PIX" -> "Pix";
       case "CREDIARIO" -> "Fiado";
+      case "STORE_CREDIT" -> "Crédito na loja";
       default -> method;
     };
   }
