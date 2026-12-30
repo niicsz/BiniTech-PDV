@@ -12,18 +12,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataProductRepository;
-import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataUserRepository;
 import com.binitech.pdv.application.ports.inbound.BillingUseCasePort;
 import com.binitech.pdv.application.ports.inbound.BillingUseCasePort.PlanOverview;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort.CheckoutSession;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort.PlanChange;
 import com.binitech.pdv.application.ports.outbound.InvoiceRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
-import com.binitech.pdv.config.AsaasGateway;
-import com.binitech.pdv.config.AsaasGateway.CheckoutSession;
-import com.binitech.pdv.config.BillingAsaasConfig;
+import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.domain.Invoice;
 import com.binitech.pdv.domain.PlanCatalog;
 import com.binitech.pdv.domain.Subscription;
@@ -60,9 +59,9 @@ class BillingCycleTest {
   @Mock private SubscriptionRepositoryPort subscriptions;
   @Mock private InvoiceRepositoryPort invoices;
   @Mock private TenantRepositoryPort tenants;
-  @Mock private SpringDataProductRepository products;
-  @Mock private SpringDataUserRepository users;
-  @Mock private AsaasGateway asaas;
+  @Mock private ProductRepositoryPort products;
+  @Mock private UserRepositoryPort users;
+  @Mock private BillingGatewayPort asaas;
   @Mock private CheckoutSessionRepositoryPort checkouts;
 
   private BillingUseCaseImpl billing;
@@ -78,7 +77,7 @@ class BillingCycleTest {
             tenants,
             products,
             users,
-            new BillingAsaasConfig("https://www.binitechpdv.com.br", asaas, checkouts));
+            new BillingCheckoutSettings("https://www.binitechpdv.com.br", asaas, checkouts));
     tenant = new Tenant();
     tenant.setId("t1");
     tenant.setName("Loja");
@@ -88,7 +87,7 @@ class BillingCycleTest {
     when(tenants.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(subscriptions.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(subscriptions.findByTenantId("t1")).thenReturn(Optional.empty());
-    when(users.countByTenantIdAndRole("t1", "OPERATOR")).thenReturn(1L);
+    when(users.countByTenantIdAndRole("t1", Role.OPERATOR)).thenReturn(1L);
     when(invoices.findAllByTenantIdOrderByDueDateDesc("t1")).thenReturn(List.of());
     when(asaas.isConfigured()).thenReturn(true);
     when(asaas.createSubscriptionCheckout(

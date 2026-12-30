@@ -12,16 +12,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataProductRepository;
-import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataUserRepository;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayException;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort.CheckoutSession;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.InvoiceRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
-import com.binitech.pdv.config.AsaasException;
-import com.binitech.pdv.config.AsaasGateway;
-import com.binitech.pdv.config.AsaasGateway.CheckoutSession;
-import com.binitech.pdv.config.BillingAsaasConfig;
+import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.domain.Invoice;
 import com.binitech.pdv.domain.Subscription;
 import com.binitech.pdv.domain.Tenant;
@@ -54,9 +53,9 @@ class BillingUseCaseImplTest {
   @Mock private SubscriptionRepositoryPort subscriptionRepository;
   @Mock private InvoiceRepositoryPort invoiceRepository;
   @Mock private TenantRepositoryPort tenantRepository;
-  @Mock private SpringDataProductRepository productRepository;
-  @Mock private SpringDataUserRepository userRepository;
-  @Mock private AsaasGateway asaasGateway;
+  @Mock private ProductRepositoryPort productRepository;
+  @Mock private UserRepositoryPort userRepository;
+  @Mock private BillingGatewayPort billingGateway;
   @Mock private CheckoutSessionRepositoryPort checkoutSessionRepository;
 
   private BillingUseCaseImpl billingUseCase;
@@ -70,7 +69,7 @@ class BillingUseCaseImplTest {
             tenantRepository,
             productRepository,
             userRepository,
-            new BillingAsaasConfig(FRONTEND_URL, asaasGateway, checkoutSessionRepository));
+            new BillingCheckoutSettings(FRONTEND_URL, billingGateway, checkoutSessionRepository));
   }
 
   private Tenant tenant(String id, String planId, TenantStatus status) {
@@ -93,8 +92,8 @@ class BillingUseCaseImplTest {
     void createCheckoutUrl_shouldReturnCheckoutUrl() {
       when(tenantRepository.findById("t1"))
           .thenReturn(Optional.of(tenant("t1", "pro", TenantStatus.ACTIVE)));
-      when(asaasGateway.isConfigured()).thenReturn(true);
-      when(asaasGateway.createSubscriptionCheckout(
+      when(billingGateway.isConfigured()).thenReturn(true);
+      when(billingGateway.createSubscriptionCheckout(
               any(Tenant.class),
               eq("Pro"),
               eq(new BigDecimal("149.00")),
@@ -131,7 +130,7 @@ class BillingUseCaseImplTest {
     void createCheckoutUrl_notConfigured_shouldThrowBusiness() {
       when(tenantRepository.findById("t1"))
           .thenReturn(Optional.of(tenant("t1", "pro", TenantStatus.ACTIVE)));
-      when(asaasGateway.isConfigured()).thenReturn(false);
+      when(billingGateway.isConfigured()).thenReturn(false);
       BusinessException exception =
           assertThrows(BusinessException.class, () -> billingUseCase.createCheckoutUrl("t1"));
 
@@ -143,9 +142,9 @@ class BillingUseCaseImplTest {
     void createCheckoutUrl_gatewayFailure_shouldReferToSupport() {
       when(tenantRepository.findById("t1"))
           .thenReturn(Optional.of(tenant("t1", "starter", TenantStatus.ACTIVE)));
-      when(asaasGateway.isConfigured()).thenReturn(true);
-      when(asaasGateway.createSubscriptionCheckout(any(), any(), any(), any(), any(), any()))
-          .thenThrow(new AsaasException("falha", null));
+      when(billingGateway.isConfigured()).thenReturn(true);
+      when(billingGateway.createSubscriptionCheckout(any(), any(), any(), any(), any(), any()))
+          .thenThrow(new BillingGatewayException("falha", null));
 
       BusinessException exception =
           assertThrows(BusinessException.class, () -> billingUseCase.createCheckoutUrl("t1"));
@@ -165,8 +164,8 @@ class BillingUseCaseImplTest {
       sub.setTenantId("t1");
       sub.setAsaasSubscriptionId("sub_1");
       when(subscriptionRepository.findByTenantId("t1")).thenReturn(Optional.of(sub));
-      when(asaasGateway.isConfigured()).thenReturn(true);
-      when(asaasGateway.findOpenPaymentUrl("sub_1"))
+      when(billingGateway.isConfigured()).thenReturn(true);
+      when(billingGateway.findOpenPaymentUrl("sub_1"))
           .thenReturn(Optional.of("https://www.asaas.com/i/123"));
 
       assertEquals("https://www.asaas.com/i/123", billingUseCase.createPortalUrl("t1"));
@@ -179,8 +178,8 @@ class BillingUseCaseImplTest {
       sub.setTenantId("t1");
       sub.setAsaasSubscriptionId("sub_1");
       when(subscriptionRepository.findByTenantId("t1")).thenReturn(Optional.of(sub));
-      when(asaasGateway.isConfigured()).thenReturn(true);
-      when(asaasGateway.findOpenPaymentUrl("sub_1")).thenReturn(Optional.empty());
+      when(billingGateway.isConfigured()).thenReturn(true);
+      when(billingGateway.findOpenPaymentUrl("sub_1")).thenReturn(Optional.empty());
 
       BusinessException exception =
           assertThrows(BusinessException.class, () -> billingUseCase.createPortalUrl("t1"));
@@ -414,9 +413,9 @@ class BillingUseCaseImplTest {
     void createPixCheckoutUrl_shouldUsePlanFeeAndStoreSession() {
       Tenant t = tenant("t1", "starter", TenantStatus.ACTIVE);
       when(tenantRepository.findById("t1")).thenReturn(Optional.of(t));
-      when(asaasGateway.isConfigured()).thenReturn(true);
+      when(billingGateway.isConfigured()).thenReturn(true);
       when(invoiceRepository.findAllByTenantIdOrderByDueDateDesc("t1")).thenReturn(List.of());
-      when(asaasGateway.createPixCheckout(
+      when(billingGateway.createPixCheckout(
               eq(t), eq("Starter"), eq(new BigDecimal("99.00")), any(), any(), any()))
           .thenReturn(
               new CheckoutSession("chk_pix", "https://asaas.com/checkoutSession/show?id=chk_pix"));
@@ -440,16 +439,16 @@ class BillingUseCaseImplTest {
       overdue.setStatus(InvoiceStatus.OVERDUE);
       overdue.setAmount(new BigDecimal("129.00"));
       when(tenantRepository.findById("t1")).thenReturn(Optional.of(t));
-      when(asaasGateway.isConfigured()).thenReturn(true);
+      when(billingGateway.isConfigured()).thenReturn(true);
       when(invoiceRepository.findAllByTenantIdOrderByDueDateDesc("t1"))
           .thenReturn(List.of(overdue));
-      when(asaasGateway.createPixCheckout(
+      when(billingGateway.createPixCheckout(
               eq(t), any(), eq(new BigDecimal("129.00")), any(), any(), any()))
           .thenReturn(new CheckoutSession("chk_pix", "url"));
 
       billingUseCase.createPixCheckoutUrl("t1");
 
-      verify(asaasGateway)
+      verify(billingGateway)
           .createPixCheckout(eq(t), any(), eq(new BigDecimal("129.00")), any(), any(), any());
     }
 
@@ -459,7 +458,7 @@ class BillingUseCaseImplTest {
       when(tenantRepository.findById("t1"))
           .thenReturn(Optional.of(tenant("t1", "free", TenantStatus.ACTIVE)));
       assertThrows(BusinessException.class, () -> billingUseCase.createPixCheckoutUrl("t1"));
-      verify(asaasGateway, never()).createPixCheckout(any(), any(), any(), any(), any(), any());
+      verify(billingGateway, never()).createPixCheckout(any(), any(), any(), any(), any(), any());
     }
 
     @Test

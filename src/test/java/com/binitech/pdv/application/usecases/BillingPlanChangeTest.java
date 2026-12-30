@@ -14,18 +14,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataProductRepository;
-import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataUserRepository;
 import com.binitech.pdv.application.ports.inbound.BillingUseCasePort.PlanOverview;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayException;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort.CheckoutSession;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort.PlanChange;
 import com.binitech.pdv.application.ports.outbound.InvoiceRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
-import com.binitech.pdv.config.AsaasException;
-import com.binitech.pdv.config.AsaasGateway;
-import com.binitech.pdv.config.AsaasGateway.CheckoutSession;
-import com.binitech.pdv.config.BillingAsaasConfig;
+import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.domain.Subscription;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.exception.BusinessException;
@@ -60,9 +59,9 @@ class BillingPlanChangeTest {
   @Mock private SubscriptionRepositoryPort subscriptions;
   @Mock private InvoiceRepositoryPort invoices;
   @Mock private TenantRepositoryPort tenants;
-  @Mock private SpringDataProductRepository products;
-  @Mock private SpringDataUserRepository users;
-  @Mock private AsaasGateway asaas;
+  @Mock private ProductRepositoryPort products;
+  @Mock private UserRepositoryPort users;
+  @Mock private BillingGatewayPort asaas;
   @Mock private CheckoutSessionRepositoryPort checkouts;
 
   private BillingUseCaseImpl billing;
@@ -77,7 +76,7 @@ class BillingPlanChangeTest {
             tenants,
             products,
             users,
-            new BillingAsaasConfig("https://www.binitechpdv.com.br", asaas, checkouts));
+            new BillingCheckoutSettings("https://www.binitechpdv.com.br", asaas, checkouts));
     tenant = new Tenant();
     tenant.setId("t1");
     tenant.setName("Loja");
@@ -85,7 +84,7 @@ class BillingPlanChangeTest {
     tenant.setStatus(TenantStatus.ACTIVE);
     when(tenants.findById("t1")).thenReturn(Optional.of(tenant));
     when(tenants.save(any())).thenAnswer(inv -> inv.getArgument(0));
-    when(users.countByTenantIdAndRole("t1", "OPERATOR")).thenReturn(1L);
+    when(users.countByTenantIdAndRole("t1", Role.OPERATOR)).thenReturn(1L);
     when(asaas.isConfigured()).thenReturn(true);
   }
 
@@ -323,7 +322,9 @@ class BillingPlanChangeTest {
   void creditSkippedWhenAsaasRefusesDate() {
     Subscription subscription = paidMonthlyCard(1);
     LocalDate today = LocalDate.now(ZoneId.systemDefault());
-    doThrow(new AsaasException("HTTP 400", null)).when(asaas).updateNextDueDate(eq("sub_2"), any());
+    doThrow(new BillingGatewayException("HTTP 400", null))
+        .when(asaas)
+        .updateNextDueDate(eq("sub_2"), any());
 
     billing.confirmSubscriptionPayment("pay_1", "sub_2", "cus_1", "chk_1", null);
 
@@ -387,7 +388,7 @@ class BillingPlanChangeTest {
   @DisplayName("Downgrade é recusado quando há mais operadores do que o novo plano permite")
   void downgradeBlockedByOperators() {
     tenant.setPlanId("pro");
-    when(users.countByTenantIdAndRole("t1", "OPERATOR")).thenReturn(3L);
+    when(users.countByTenantIdAndRole("t1", Role.OPERATOR)).thenReturn(3L);
     BusinessException error =
         assertThrows(
             BusinessException.class, () -> billing.changePlan("t1", "starter", Role.TENANT_ADMIN));
@@ -399,7 +400,7 @@ class BillingPlanChangeTest {
   @DisplayName("Downgrade é recusado quando há mais produtos ativos do que o novo plano permite")
   void downgradeBlockedByProducts() {
     tenant.setPlanId("pro");
-    when(products.countByTenantIdAndActiveTrue("t1")).thenReturn(5000L);
+    when(products.countActiveByTenantId("t1")).thenReturn(5000L);
     BusinessException error =
         assertThrows(
             BusinessException.class, () -> billing.changePlan("t1", "starter", Role.TENANT_ADMIN));
@@ -411,7 +412,7 @@ class BillingPlanChangeTest {
   @DisplayName("Se o Asaas recusar o checkout, o plano não muda")
   void asaasFailureKeepsPlan() {
     cardSubscription();
-    doThrow(new AsaasException("HTTP 400", null))
+    doThrow(new BillingGatewayException("HTTP 400", null))
         .when(asaas)
         .createSubscriptionCheckout(any(), anyString(), any(), any(), anyString(), anyString());
     assertThrows(BusinessException.class, () -> billing.changePlan("t1", "pro", Role.TENANT_ADMIN));
@@ -465,7 +466,7 @@ class BillingPlanChangeTest {
   @DisplayName("Não deixa reduzir usuários adicionais abaixo dos operadores em uso")
   void cannotRemoveSeatsInUse() {
     tenant.setExtraUsers(2);
-    when(users.countByTenantIdAndRole("t1", "OPERATOR")).thenReturn(3L);
+    when(users.countByTenantIdAndRole("t1", Role.OPERATOR)).thenReturn(3L);
     assertThrows(BusinessException.class, () -> billing.setExtraUsers("t1", 1, Role.TENANT_ADMIN));
     assertEquals(2, tenant.getExtraUsers());
   }

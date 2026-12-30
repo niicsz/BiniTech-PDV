@@ -8,15 +8,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.Logger;
 
 class HexagonalArchitectureTest {
-  private static final Set<String> AWAITING_BILLING_PORT = Set.of("BillingUseCaseImpl.java");
-
   @TempDir Path compiled;
 
   @Test
@@ -51,12 +48,7 @@ class HexagonalArchitectureTest {
                 "-d",
                 compiled.toString()));
     try (var sources = Files.walk(Path.of("src/main/java/com/binitech/pdv", layer))) {
-      args.addAll(
-          sources
-              .filter(p -> p.toString().endsWith(".java"))
-              .filter(p -> !AWAITING_BILLING_PORT.contains(p.getFileName().toString()))
-              .map(Path::toString)
-              .toList());
+      args.addAll(sources.filter(p -> p.toString().endsWith(".java")).map(Path::toString).toList());
     }
     assertEquals(
         0,

@@ -1,4 +1,4 @@
-package com.binitech.pdv.config;
+package com.binitech.pdv.adapters.outbound.asaas;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

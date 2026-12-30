@@ -1,9 +1,9 @@
 package com.binitech.pdv.adapters.inbound.web;
 
 import com.binitech.pdv.application.ports.inbound.BillingUseCasePort;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort;
 import com.binitech.pdv.application.ports.outbound.SubscriptionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
-import com.binitech.pdv.config.AsaasGateway;
 import com.binitech.pdv.domain.Subscription;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.SubscriptionStatus;
@@ -30,17 +30,17 @@ public class AsaasWebhookController {
   private static final Logger log = LoggerFactory.getLogger(AsaasWebhookController.class);
 
   private final BillingUseCasePort billingUseCase;
-  private final AsaasGateway asaasGateway;
+  private final BillingGatewayPort billingGateway;
   private final SubscriptionRepositoryPort subscriptionRepository;
   private final TenantRepositoryPort tenantRepository;
 
   public AsaasWebhookController(
       BillingUseCasePort billingUseCase,
-      AsaasGateway asaasGateway,
+      BillingGatewayPort billingGateway,
       SubscriptionRepositoryPort subscriptionRepository,
       TenantRepositoryPort tenantRepository) {
     this.billingUseCase = billingUseCase;
-    this.asaasGateway = asaasGateway;
+    this.billingGateway = billingGateway;
     this.subscriptionRepository = subscriptionRepository;
     this.tenantRepository = tenantRepository;
   }
@@ -49,7 +49,7 @@ public class AsaasWebhookController {
   public ResponseEntity<Void> handleWebhook(
       @RequestBody AsaasEvent event,
       @RequestHeader(value = "asaas-access-token", required = false) String accessToken) {
-    if (!asaasGateway.isValidWebhookToken(accessToken)) {
+    if (!billingGateway.isValidWebhookToken(accessToken)) {
       log.warn("Webhook Asaas rejeitado (token inválido)");
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
@@ -108,7 +108,7 @@ public class AsaasWebhookController {
       return null;
     }
     String ownSubscription = null;
-    for (String id : asaasGateway.findActiveSubscriptionIds(customerId)) {
+    for (String id : billingGateway.findActiveSubscriptionIds(customerId)) {
       Optional<Subscription> known = subscriptionRepository.findByAsaasSubscriptionId(id);
       if (known.isEmpty()) {
         return id;

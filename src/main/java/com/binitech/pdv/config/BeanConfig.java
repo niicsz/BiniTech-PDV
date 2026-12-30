@@ -1,7 +1,5 @@
 package com.binitech.pdv.config;
 
-import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataProductRepository;
-import com.binitech.pdv.adapters.outbound.persistence.repository.SpringDataUserRepository;
 import com.binitech.pdv.application.ports.inbound.AccessLogUseCasePort;
 import com.binitech.pdv.application.ports.inbound.ApprovalUseCasePort;
 import com.binitech.pdv.application.ports.inbound.AuthUseCasePort;
@@ -28,6 +26,7 @@ import com.binitech.pdv.application.ports.outbound.AccessLogRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.AdConversionsPort;
 import com.binitech.pdv.application.ports.outbound.ApprovalRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.AuthenticationGateway;
+import com.binitech.pdv.application.ports.outbound.BillingGatewayPort;
 import com.binitech.pdv.application.ports.outbound.CashSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.CheckoutSessionRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.CustomerRepositoryPort;
@@ -56,6 +55,7 @@ import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
 import com.binitech.pdv.application.usecases.AccessLogUseCaseImpl;
 import com.binitech.pdv.application.usecases.ApprovalUseCaseImpl;
 import com.binitech.pdv.application.usecases.AuthUseCaseImpl;
+import com.binitech.pdv.application.usecases.BillingCheckoutSettings;
 import com.binitech.pdv.application.usecases.BillingUseCaseImpl;
 import com.binitech.pdv.application.usecases.CashSessionUseCaseImpl;
 import com.binitech.pdv.application.usecases.CustomerDirectory;
@@ -357,19 +357,20 @@ public class BeanConfig {
       SubscriptionRepositoryPort subscriptionRepositoryPort,
       InvoiceRepositoryPort invoiceRepositoryPort,
       TenantRepositoryPort tenantRepositoryPort,
-      SpringDataProductRepository springDataProductRepository,
-      SpringDataUserRepository springDataUserRepository,
+      ProductRepositoryPort productRepositoryPort,
+      UserRepositoryPort userRepositoryPort,
       @Value("${app.frontend-url}") String frontendUrl,
-      AsaasGateway asaasGateway,
+      BillingGatewayPort billingGatewayPort,
       CheckoutSessionRepositoryPort checkoutSessionRepositoryPort) {
     log.info("Configurando BillingUseCasePort");
     return new BillingUseCaseImpl(
         subscriptionRepositoryPort,
         invoiceRepositoryPort,
         tenantRepositoryPort,
-        springDataProductRepository,
-        springDataUserRepository,
-        new BillingAsaasConfig(frontendUrl, asaasGateway, checkoutSessionRepositoryPort));
+        productRepositoryPort,
+        userRepositoryPort,
+        new BillingCheckoutSettings(
+            frontendUrl, billingGatewayPort, checkoutSessionRepositoryPort));
   }
 
   @Bean
