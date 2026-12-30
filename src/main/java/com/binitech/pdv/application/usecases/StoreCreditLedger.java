@@ -124,10 +124,12 @@ public class StoreCreditLedger {
     try {
       credits.attachSale(movement.customerId(), movement.tenantId(), movement.entry().id(), saleId);
     } catch (RuntimeException e) {
-      log.warn(
-          "Uso de crédito sem o número da venda no extrato: venda={} motivo={}",
-          LogSanitizer.maskId(saleId),
-          e.getClass().getSimpleName());
+      if (log.isWarnEnabled()) {
+        log.warn(
+            "Uso de crédito sem o número da venda no extrato: venda={} motivo={}",
+            LogSanitizer.maskId(saleId),
+            e.getClass().getSimpleName());
+      }
     }
   }
 
@@ -135,7 +137,7 @@ public class StoreCreditLedger {
     if (movement == null) {
       return;
     }
-    if (!undone(movement)) {
+    if (!undone(movement) && log.isErrorEnabled()) {
       log.error(
           "Movimento de crédito não desfeito: tenantId={} cliente={} valor={}",
           LogSanitizer.maskId(movement.tenantId()),

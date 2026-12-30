@@ -94,20 +94,19 @@ public class Sale {
   }
 
   public double creditAmount() {
-    return payments == null
-        ? 0
-        : Money.sum(
-            payments.stream()
-                .filter(payment -> payment.getMethod() == PaymentMethod.CREDIARIO)
-                .map(Payment::getAmount));
+    return paidWith(PaymentMethod.CREDIARIO);
   }
 
   public double storeCreditUsed() {
+    return paidWith(PaymentMethod.STORE_CREDIT);
+  }
+
+  private double paidWith(PaymentMethod method) {
     return payments == null
         ? 0
         : Money.sum(
             payments.stream()
-                .filter(payment -> payment.getMethod() == PaymentMethod.STORE_CREDIT)
+                .filter(payment -> payment.getMethod() == method)
                 .map(Payment::getAmount));
   }
 
@@ -417,11 +416,7 @@ public class Sale {
     if (customerId == null || customerId.isBlank()) {
       throw new BusinessException("Identifique o cliente para usar o crédito na loja.");
     }
-    double cash =
-        Money.sum(
-            payments.stream()
-                .filter(payment -> payment.getMethod() == PaymentMethod.CASH)
-                .map(Payment::getAmount));
+    double cash = paidWith(PaymentMethod.CASH);
     double overpaid = Money.of(totalPaid).subtract(Money.of(totalAmount)).doubleValue();
     if (Money.compare(used, totalAmount) > 0 || Money.compare(overpaid, cash) > 0) {
       throw new BusinessException("O crédito na loja não pode passar do valor da venda.");
