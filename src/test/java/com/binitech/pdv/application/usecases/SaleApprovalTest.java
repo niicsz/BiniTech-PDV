@@ -116,6 +116,7 @@ class SaleApprovalTest {
             expiresAt,
             null,
             null,
+            null,
             null);
     approvals.insert(approval);
     return approval;
@@ -295,7 +296,8 @@ class SaleApprovalTest {
             expiresAt,
             null,
             null,
-            customer));
+            customer,
+            null));
   }
 
   private void refused(Sale sale, String userId) {

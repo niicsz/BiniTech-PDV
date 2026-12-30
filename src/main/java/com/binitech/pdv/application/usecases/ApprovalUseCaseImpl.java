@@ -129,6 +129,7 @@ public class ApprovalUseCaseImpl implements ApprovalUseCasePort {
       throw new BusinessException("Informe um desconto maior que zero e menor que o total.");
     }
     String customerName = creditCustomer(request);
+    String targetSaleId = cancelledSale(request);
     User manager = verifyPin(actor, request.managerId(), request.pin());
     Instant now = clock.instant();
     Approval approval =
@@ -147,7 +148,8 @@ public class ApprovalUseCaseImpl implements ApprovalUseCasePort {
             request.action().belongsToSale() ? now.plus(Approval.VALIDITY) : null,
             request.action().belongsToSale() ? null : now,
             null,
-            customerName);
+            customerName,
+            targetSaleId);
     approvals.insert(approval);
     if (log.isInfoEnabled()) {
       log.info(
@@ -168,6 +170,16 @@ public class ApprovalUseCaseImpl implements ApprovalUseCasePort {
       throw new BusinessException("Informe o cliente e o valor do fiado.");
     }
     return customerName;
+  }
+
+  private static String cancelledSale(ApprovalRequest request) {
+    if (request.action() != ApprovalAction.CANCEL_SALE) {
+      return null;
+    }
+    if (request.saleId() == null || request.saleId().isBlank()) {
+      throw new BusinessException("Informe a venda que será cancelada.");
+    }
+    return request.saleId();
   }
 
   private User verifyPin(Actor actor, String managerId, String pin) {
@@ -236,6 +248,7 @@ public class ApprovalUseCaseImpl implements ApprovalUseCasePort {
               at.isBefore(oldest) ? oldest : at,
               null,
               now,
+              null,
               null,
               null));
     }

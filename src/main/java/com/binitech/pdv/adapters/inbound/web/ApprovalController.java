@@ -72,7 +72,8 @@ public class ApprovalController implements ApprovalsApi {
                 dto.getTotal() == null ? 0 : dto.getTotal(),
                 dto.getDiscount() == null ? 0 : dto.getDiscount(),
                 dto.getDescription(),
-                dto.getCustomerName()));
+                dto.getCustomerName(),
+                dto.getSaleId()));
     return ResponseEntity.status(HttpStatus.CREATED).body(toDto(approval));
   }
 

@@ -83,7 +83,8 @@ class ApprovalUseCaseImplTest {
   }
 
   private static ApprovalRequest discount(String pin, double total, double discount) {
-    return new ApprovalRequest(ApprovalAction.DISCOUNT, "g1", pin, total, discount, null, null);
+    return new ApprovalRequest(
+        ApprovalAction.DISCOUNT, "g1", pin, total, discount, null, null, null);
   }
 
   @Test
@@ -149,7 +150,7 @@ class ApprovalUseCaseImplTest {
         useCase.approve(
             OPERATOR,
             new ApprovalRequest(
-                ApprovalAction.REMOVE_ITEM, "g1", PIN, 0, 0, "2 x Arroz 5kg", null));
+                ApprovalAction.REMOVE_ITEM, "g1", PIN, 0, 0, "2 x Arroz 5kg", null, null));
 
     assertThat(approval.usedAt()).isEqualTo(NOW);
     assertThat(approval.expiresAt()).isNull();
@@ -196,7 +197,7 @@ class ApprovalUseCaseImplTest {
   void otherTenantManager() {
     turnOn();
     ApprovalRequest request =
-        new ApprovalRequest(ApprovalAction.DISCOUNT, "g9", PIN, 100, 25, null, null);
+        new ApprovalRequest(ApprovalAction.DISCOUNT, "g9", PIN, 100, 25, null, null, null);
     assertThatThrownBy(() -> useCase.approve(OPERATOR, request)).hasMessage("PIN incorreto.");
   }
 
@@ -252,9 +253,9 @@ class ApprovalUseCaseImplTest {
   void approvesCredit() {
     turnOn();
     ApprovalRequest noCustomer =
-        new ApprovalRequest(ApprovalAction.CREDIT, "g1", PIN, 60, 0, null, " ");
+        new ApprovalRequest(ApprovalAction.CREDIT, "g1", PIN, 60, 0, null, " ", null);
     ApprovalRequest noAmount =
-        new ApprovalRequest(ApprovalAction.CREDIT, "g1", PIN, 0, 0, null, "Maria");
+        new ApprovalRequest(ApprovalAction.CREDIT, "g1", PIN, 0, 0, null, "Maria", null);
     assertThatThrownBy(() -> useCase.approve(OPERATOR, noCustomer))
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> useCase.approve(OPERATOR, noAmount))
@@ -262,10 +263,28 @@ class ApprovalUseCaseImplTest {
 
     Approval approval =
         useCase.approve(
-            OPERATOR, new ApprovalRequest(ApprovalAction.CREDIT, "g1", PIN, 60, 0, null, "Maria"));
+            OPERATOR,
+            new ApprovalRequest(ApprovalAction.CREDIT, "g1", PIN, 60, 0, null, "Maria", null));
     assertThat(approval.customerName()).isEqualTo("Maria");
     assertThat(approval.usedAt()).isNull();
     assertThat(approval.expiresAt()).isNotNull();
+  }
+
+  @Test
+  @DisplayName("Liberação de cancelamento guarda a venda e não sai sem ela")
+  void cancellationNeedsSale() {
+    turnOn();
+    ApprovalRequest noSale =
+        new ApprovalRequest(ApprovalAction.CANCEL_SALE, "g1", PIN, 60, 0, null, null, " ");
+    assertThatThrownBy(() -> useCase.approve(OPERATOR, noSale))
+        .isInstanceOf(BusinessException.class);
+
+    Approval approval =
+        useCase.approve(
+            OPERATOR,
+            new ApprovalRequest(ApprovalAction.CANCEL_SALE, "g1", PIN, 60, 0, null, null, "v1"));
+    assertThat(approval.targetSaleId()).isEqualTo("v1");
+    assertThat(approval.saleId()).isNull();
   }
 
   @Test
