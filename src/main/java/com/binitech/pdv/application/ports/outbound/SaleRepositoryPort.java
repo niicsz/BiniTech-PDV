@@ -25,6 +25,8 @@ public interface SaleRepositoryPort {
 
   Optional<Sale> findById(String id);
 
+  Optional<Sale> findLastOfOperator(String tenantId, String userId, Instant since);
+
   Optional<Sale> findByClientSaleId(String tenantId, String clientSaleId);
 
   List<Sale> findByTimestampBetween(LocalDateTime start, LocalDateTime end);

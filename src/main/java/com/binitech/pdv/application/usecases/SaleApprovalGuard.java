@@ -154,6 +154,20 @@ public class SaleApprovalGuard {
     }
   }
 
+  public void authorizeCancellation(Sale sale, String approvalId, String userId, String tenantId) {
+    use(approvalId, tenantId, false, a -> a.coversCancellation(userId, sale.getTotalAmount()))
+        .orElseThrow(
+            () -> new BusinessException("Cancelar a venda precisa da liberação do gerente."));
+  }
+
+  public void releaseCancellation(String approvalId, String tenantId) {
+    approvals.release(approvalId, tenantId);
+  }
+
+  public void attachCancellation(String approvalId, String tenantId, String saleId) {
+    approvals.attachSale(approvalId, tenantId, saleId);
+  }
+
   private ApprovalSettings settingsFor(String tenantId, Role role) {
     if (ApprovalUseCaseImpl.isManager(role)) {
       return null;

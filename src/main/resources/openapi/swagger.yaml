@@ -687,6 +687,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorDTO'
 
+  /api/sales/last:
+    get:
+      tags: [Sales]
+      summary: Última venda feita no caixa por quem está usando
+      description: Considera as últimas 24 horas e ignora os pedidos do delivery.
+      operationId: getLastSale
+      responses:
+        '200':
+          description: Última venda
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaleDTO'
+        '204':
+          description: Nenhuma venda nas últimas 24 horas
+
+  /api/sales/{id}/cancel:
+    post:
+      tags: [Sales]
+      summary: Cancelar a última venda do caixa
+      description: >-
+        Devolve todos os itens ao estoque e registra o reembolso do valor total. A NFC-e é
+        cancelada se ainda estiver no prazo. O operador precisa da liberação do gerente.
+      operationId: cancelLastSale
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelSaleDTO'
+      responses:
+        '200':
+          description: Venda cancelada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaleDTO'
+        '400':
+          description: Não é a última venda, já foi devolvida ou falta a liberação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Venda não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/sales/{id}/returns:
     post:
       tags: [Sales]
@@ -2725,6 +2781,17 @@ components:
         restocked:
           type: boolean
 
+    CancelSaleDTO:
+      type: object
+      required:
+        - refundMethod
+      properties:
+        refundMethod:
+          $ref: '#/components/schemas/RefundMethodEnum'
+        approvalId:
+          type: string
+          maxLength: 64
+
     CreateSaleReturnDTO:
       type: object
       required:
@@ -3224,7 +3291,7 @@ components:
 
     ApprovalActionDTO:
       type: string
-      enum: [DISCOUNT, CREDIT, REMOVE_ITEM, CLEAR_CART]
+      enum: [DISCOUNT, CREDIT, REMOVE_ITEM, CLEAR_CART, CANCEL_SALE]
 
     ApprovalManagerDTO:
       type: object

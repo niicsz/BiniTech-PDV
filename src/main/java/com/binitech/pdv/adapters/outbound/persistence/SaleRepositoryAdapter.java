@@ -264,6 +264,15 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
   }
 
   @Override
+  public Optional<Sale> findLastOfOperator(String tenantId, String userId, Instant since) {
+    return repository
+        .findCounterSalesOfOperator(tenantId, userId, since, PageRequest.of(0, 1))
+        .stream()
+        .findFirst()
+        .map(mapper::toDomain);
+  }
+
+  @Override
   public List<Sale> findByTimestampRangeAndTenantId(
       Instant startInclusive, Instant endExclusive, String tenantId) {
     return repository

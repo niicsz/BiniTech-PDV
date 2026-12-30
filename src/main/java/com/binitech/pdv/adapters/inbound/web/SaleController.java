@@ -1,6 +1,7 @@
 package com.binitech.pdv.adapters.inbound.web;
 
 import com.binitech.pdv.adapters.inbound.web.generated.api.SalesApi;
+import com.binitech.pdv.adapters.inbound.web.generated.model.CancelSaleDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.CreateSaleDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.CreateSaleReturnDTO;
 import com.binitech.pdv.adapters.inbound.web.generated.model.ProductSalesSummaryDTO;
@@ -10,6 +11,7 @@ import com.binitech.pdv.application.ports.inbound.SaleUseCasePort;
 import com.binitech.pdv.domain.ProductSalesSummary;
 import com.binitech.pdv.domain.Sale;
 import com.binitech.pdv.utils.LogSanitizer;
+import com.binitech.pdv.utils.enums.RefundMethod;
 import com.binitech.pdv.utils.enums.Role;
 import java.time.LocalDate;
 import java.util.List;
@@ -115,6 +117,30 @@ public class SaleController implements SalesApi {
             userProvider.getTenantId(),
             userProvider.getUserRole());
     return ResponseEntity.status(HttpStatus.CREATED).body(toDto(updated));
+  }
+
+  @Override
+  public ResponseEntity<SaleDTO> getLastSale() {
+    return saleUseCase
+        .findLastSale(userProvider.getUserId(), userProvider.getTenantId())
+        .map(sale -> ResponseEntity.ok(toDto(sale)))
+        .orElseGet(() -> ResponseEntity.noContent().build());
+  }
+
+  @Override
+  public ResponseEntity<SaleDTO> cancelLastSale(String id, CancelSaleDTO dto) {
+    if (log.isInfoEnabled()) {
+      log.info("Cancelando a última venda do caixa: venda={}", LogSanitizer.maskId(id));
+    }
+    Sale cancelled =
+        saleUseCase.cancelLastSale(
+            id,
+            new SaleUseCasePort.SaleCancellation(
+                RefundMethod.valueOf(dto.getRefundMethod().getValue()), dto.getApprovalId()),
+            userProvider.getUserId(),
+            userProvider.getTenantId(),
+            userProvider.getUserRole());
+    return ResponseEntity.ok(toDto(cancelled));
   }
 
   @Override

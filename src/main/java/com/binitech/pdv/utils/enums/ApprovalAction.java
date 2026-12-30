@@ -4,9 +4,10 @@ public enum ApprovalAction {
   DISCOUNT,
   CREDIT,
   REMOVE_ITEM,
-  CLEAR_CART;
+  CLEAR_CART,
+  CANCEL_SALE;
 
   public boolean belongsToSale() {
-    return this == DISCOUNT || this == CREDIT;
+    return this == DISCOUNT || this == CREDIT || this == CANCEL_SALE;
   }
 }

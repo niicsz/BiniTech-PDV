@@ -30,6 +30,7 @@ import com.binitech.pdv.utils.enums.RefundMethod;
 import com.binitech.pdv.utils.enums.Role;
 import com.binitech.pdv.utils.enums.SaleStatus;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -43,10 +44,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class SaleUseCaseImpl implements SaleUseCasePort {
+
+  static final String CANCELLATION_REASON = "Venda cancelada no caixa";
+  private static final Duration LAST_SALE_WINDOW = Duration.ofHours(24);
 
   private static final Logger log = LoggerFactory.getLogger(SaleUseCaseImpl.class);
   private static final int DEFAULT_PAGE = 0;
@@ -727,7 +732,62 @@ public class SaleUseCaseImpl implements SaleUseCasePort {
       log.warn("Devolução negada para papel sem permissão: role={}", role);
       throw new PermissionDeniedException("Só o administrador da loja pode registrar devoluções.");
     }
+    return saveReturn(findOwnedSale(id, tenantId), request, userId, tenantId);
+  }
+
+  @Override
+  public Optional<Sale> findLastSale(String userId, String tenantId) {
+    return saleRepository.findLastOfOperator(
+        tenantId, userId, Instant.now().minus(LAST_SALE_WINDOW));
+  }
+
+  @Override
+  public Sale cancelLastSale(
+      String id, SaleCancellation cancellation, String userId, String tenantId, Role role) {
     Sale sale = findOwnedSale(id, tenantId);
+    boolean last =
+        findLastSale(userId, tenantId).filter(found -> found.getId().equals(id)).isPresent();
+    if (!last) {
+      throw new BusinessException(
+          "Só dá para cancelar aqui a sua última venda. Para outra, registre a devolução em Vendas.");
+    }
+    if (sale.getStatus() == SaleStatus.RETURNED) {
+      throw new BusinessException("Esta venda já foi cancelada ou devolvida.");
+    }
+    if (sale.getStatus() == SaleStatus.PARTIALLY_RETURNED) {
+      throw new BusinessException(
+          "Esta venda já teve devolução. Devolva o restante dos itens em Vendas.");
+    }
+    SaleReturnRequest everything =
+        new SaleReturnRequest(
+            sale.getItems().stream()
+                .collect(
+                    Collectors.toMap(
+                        SaleItem::getProductId, SaleItem::getQuantity, BigDecimal::add)),
+            cancellation.refundMethod(),
+            CANCELLATION_REASON,
+            true);
+    if (isPrivileged(role)) {
+      return saveReturn(sale, everything, userId, tenantId);
+    }
+    if (approvals == null) {
+      throw new PermissionDeniedException("Só o administrador da loja pode cancelar vendas.");
+    }
+    String approvalId = cancellation.approvalId();
+    approvals.authorizeCancellation(sale, approvalId, userId, tenantId);
+    Sale cancelled;
+    try {
+      cancelled = saveReturn(sale, everything, userId, tenantId);
+    } catch (BusinessException e) {
+      approvals.releaseCancellation(approvalId, tenantId);
+      throw e;
+    }
+    approvals.attachCancellation(approvalId, tenantId, id);
+    return cancelled;
+  }
+
+  private Sale saveReturn(Sale sale, SaleReturnRequest request, String userId, String tenantId) {
+    String id = sale.getId();
     int expectedVersion = sale.getReturnsVersion();
     SaleReturn saleReturn =
         sale.registerReturn(
