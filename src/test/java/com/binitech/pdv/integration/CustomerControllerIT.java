@@ -15,6 +15,7 @@ import com.binitech.pdv.application.ports.outbound.AuthenticationGateway;
 import com.binitech.pdv.application.ports.outbound.AuthenticationGateway.SessionIdentity;
 import com.binitech.pdv.application.ports.outbound.ProductRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.SaleRepositoryPort;
+import com.binitech.pdv.application.ports.outbound.StoreCreditRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.TenantDataPurgePort;
 import com.binitech.pdv.application.ports.outbound.TenantRepositoryPort;
 import com.binitech.pdv.application.ports.outbound.UserRepositoryPort;
@@ -24,13 +25,21 @@ import com.binitech.pdv.config.DataInitializer;
 import com.binitech.pdv.domain.Product;
 import com.binitech.pdv.domain.Quantity;
 import com.binitech.pdv.domain.Sale;
+import com.binitech.pdv.domain.StoreCreditEntry;
 import com.binitech.pdv.domain.Tenant;
 import com.binitech.pdv.domain.User;
 import com.binitech.pdv.utils.enums.Role;
+import com.binitech.pdv.utils.enums.StoreCreditEntryType;
 import com.binitech.pdv.utils.enums.TenantStatus;
 import com.jayway.jsonpath.JsonPath;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,6 +70,7 @@ class CustomerControllerIT {
   @Autowired private ProductRepositoryPort products;
   @Autowired private SaleRepositoryPort sales;
   @Autowired private CustomerDirectory directory;
+  @Autowired private StoreCreditRepositoryPort credits;
   @Autowired private TenantDataPurgePort purge;
   @Autowired private MongoTemplate mongo;
   @MockitoBean private AuthenticationGateway authentication;
@@ -79,6 +89,7 @@ class CustomerControllerIT {
             "tenants",
             "sales",
             "customers",
+            "store_credits",
             "products",
             "cash_sessions",
             "approvals",
@@ -266,6 +277,117 @@ class CustomerControllerIT {
 
     purge.purgeTenantData(TENANT);
     assertThat(mongo.getDb().getCollection("customers").countDocuments()).isZero();
+  }
+
+  private static String adjust(String operation, double amount, String requestId) {
+    return """
+        {"operation":"%s","amount":%s,"reason":"vale","requestId":"%s"}
+        """
+        .formatted(operation, amount, requestId);
+  }
+
+  private String paidWithCredit(String customer, double credit, double cash) {
+    return """
+        {"items":[{"productId":"%s","quantity":1}],"customerId":"%s",
+         "payments":[{"method":"STORE_CREDIT","amount":%s},{"method":"CASH","amount":%s}]}
+        """
+        .formatted(productId, customer, credit, cash);
+  }
+
+  @Test
+  @DisplayName("Crédito na loja entra pela devolução ou pelo administrador e paga outra venda")
+  void storeCreditFlow() throws Exception {
+    String id = idOf(send(post("/api/customers"), operator, ANA));
+    String credit = "/api/customers/" + id + "/store-credit";
+    String first = "8f0c6a52-3a7e-4a7e-9b1a-1f0d2c3b4a01";
+    send(post(credit), operator, adjust("ADD", 10, first)).andExpect(status().isForbidden());
+    send(post(credit), manager, adjust("ADD", 10, first)).andExpect(status().isOk());
+    send(post(credit), manager, adjust("ADD", 10, first))
+        .andExpect(jsonPath("$.balance").value(10.0))
+        .andExpect(jsonPath("$.entries", hasSize(1)));
+    send(post(credit), manager, adjust("REMOVE", 10.01, "8f0c6a52-3a7e-4a7e-9b1a-1f0d2c3b4a02"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message", containsString("R$ 10,00")));
+
+    String cashSale =
+        idOf(
+            send(
+                    post("/api/sales"),
+                    seller,
+                    """
+                    {"items":[{"productId":"%s","quantity":1}],"payments":[{"method":"CASH","amount":50}]}
+                    """
+                        .formatted(productId))
+                .andExpect(status().isCreated()));
+    send(
+            post("/api/sales/" + cashSale + "/returns"),
+            manager,
+            """
+            {"items":[{"productId":"%s","quantity":1}],"refundMethod":"STORE_CREDIT","customerId":"%s"}
+            """
+                .formatted(productId, id))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.returns[0].storeCredit").value(50.0))
+        .andExpect(jsonPath("$.returns[0].customerId").value(id));
+    send(get("/api/customers/" + id), operator, "")
+        .andExpect(jsonPath("$.storeCredit").value(60.0));
+
+    send(post("/api/sales"), seller, paidWithCredit(id, 40, 20))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.change").value(10.0));
+    send(post("/api/sales"), seller, paidWithCredit(id, 40, 20)).andExpect(status().isBadRequest());
+    send(get(credit), operator, "")
+        .andExpect(jsonPath("$.balance").value(20.0))
+        .andExpect(jsonPath("$.entries", hasSize(3)))
+        .andExpect(jsonPath("$.entries[0].type").value("SALE"))
+        .andExpect(jsonPath("$.entries[0].amount").value(-40.0))
+        .andExpect(jsonPath("$.entries[0].saleId").isNotEmpty());
+
+    String stranger = token("curiosa", Role.TENANT_ADMIN, "outra-loja");
+    send(get(credit), stranger, "").andExpect(status().is4xxClientError());
+    purge.purgeTenantData(TENANT);
+    assertThat(mongo.getDb().getCollection("store_credits").countDocuments()).isZero();
+  }
+
+  @Test
+  @DisplayName("Uso ao mesmo tempo em vários caixas nunca deixa o saldo negativo")
+  void concurrentUseNeverGoesNegative() throws Exception {
+    List<Callable<Boolean>> grants = new ArrayList<>();
+    List<Callable<Boolean>> uses = new ArrayList<>();
+    for (int i = 0; i < 10; i++) {
+      StoreCreditEntry grant = entry("g" + i, StoreCreditEntryType.GRANT, 1.1);
+      StoreCreditEntry use = entry("u" + i, StoreCreditEntryType.SALE, -2.5);
+      grants.add(() -> credits.apply("c1", TENANT, grant));
+      uses.add(() -> credits.apply("c1", TENANT, use));
+    }
+    try (ExecutorService pool = Executors.newFixedThreadPool(8)) {
+      assertThat(successes(pool, grants)).isEqualTo(10);
+      assertThat(credits.find("c1", TENANT).balance()).isEqualTo(11.0);
+      assertThat(successes(pool, uses)).isEqualTo(4);
+    }
+    assertThat(credits.find("c1", TENANT).balance()).isEqualTo(1.0);
+
+    StoreCreditEntry last = entry("x", StoreCreditEntryType.SALE, -1.0);
+    assertThat(credits.apply("c1", TENANT, last)).isTrue();
+    assertThat(credits.undo("c1", TENANT, last)).isTrue();
+    assertThat(credits.undo("c1", TENANT, last)).isFalse();
+    assertThat(credits.find("c1", TENANT).balance()).isEqualTo(1.0);
+    assertThat(credits.find("c1", "outra-loja").balance()).isZero();
+  }
+
+  private static long successes(ExecutorService pool, List<Callable<Boolean>> tasks)
+      throws Exception {
+    long done = 0;
+    for (Future<Boolean> result : pool.invokeAll(tasks)) {
+      if (Boolean.TRUE.equals(result.get())) {
+        done++;
+      }
+    }
+    return done;
+  }
+
+  private static StoreCreditEntry entry(String id, StoreCreditEntryType type, double amount) {
+    return new StoreCreditEntry(id, type, amount, null, null, Instant.now(), "u1", null);
   }
 
   @Test

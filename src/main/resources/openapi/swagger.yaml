@@ -1536,6 +1536,71 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorDTO'
 
+  /api/customers/{id}/store-credit:
+    get:
+      tags: [Customers]
+      summary: Saldo e extrato do crédito do cliente na loja
+      operationId: getStoreCredit
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+      responses:
+        '200':
+          description: Saldo e extrato
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreCreditDTO'
+        '404':
+          description: Cliente não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+    post:
+      tags: [Customers]
+      summary: Lançar ou retirar crédito do cliente (administrador)
+      description: Serve para vale e ajuste. Não entra no caixa. O saldo nunca fica negativo.
+      operationId: adjustStoreCredit
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustStoreCreditDTO'
+      responses:
+        '200':
+          description: Saldo e extrato
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreCreditDTO'
+        '400':
+          description: Valor inválido, sem motivo ou maior que o saldo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '403':
+          description: Sem permissão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+        '404':
+          description: Cliente não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDTO'
+
   /api/sales/credit-payments:
     post:
       tags: [Customers]
@@ -2753,6 +2818,7 @@ components:
         - CREDIT_CARD
         - DEBIT_CARD
         - DEBT_DEDUCTION
+        - STORE_CREDIT
 
     SaleReturnDTO:
       type: object
@@ -2780,6 +2846,13 @@ components:
           type: string
         restocked:
           type: boolean
+        storeCredit:
+          type: number
+          format: double
+          description: Parte do reembolso que virou crédito do cliente na loja
+        customerId:
+          type: string
+          description: Cliente que recebeu o crédito
 
     CancelSaleDTO:
       type: object
@@ -2791,6 +2864,10 @@ components:
         approvalId:
           type: string
           maxLength: 64
+        customerId:
+          type: string
+          maxLength: 64
+          description: Cliente que recebe o crédito. Sem ele, vale o cliente da venda.
 
     CreateSaleReturnDTO:
       type: object
@@ -2812,6 +2889,10 @@ components:
         restock:
           type: boolean
           default: true
+        customerId:
+          type: string
+          maxLength: 64
+          description: Cliente que recebe o crédito. Sem ele, vale o cliente da venda.
 
     SaleItemDTO:
       type: object
@@ -2991,6 +3072,7 @@ components:
         - DEBIT_CARD
         - PIX
         - CREDIARIO
+        - STORE_CREDIT
 
     ImportIdentityDTO:
       type: object
@@ -3137,10 +3219,57 @@ components:
         document: { type: string }
         notes: { type: string }
         openCredit: { type: number, format: double }
+        storeCredit:
+          type: number
+          format: double
+          description: Saldo a favor do cliente para usar em compras
         openSales:
           type: array
           items:
             $ref: '#/components/schemas/OpenCreditSaleDTO'
+
+    StoreCreditDTO:
+      type: object
+      properties:
+        balance: { type: number, format: double }
+        entries:
+          type: array
+          description: Movimentos, do mais novo para o mais antigo
+          items:
+            $ref: '#/components/schemas/StoreCreditEntryDTO'
+
+    StoreCreditEntryDTO:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [RETURN, SALE, GRANT, REMOVAL]
+        amount:
+          type: number
+          format: double
+          description: Negativo quando o crédito foi usado ou retirado
+        saleId: { type: string }
+        reason: { type: string }
+        at: { type: string, format: date-time }
+        username: { type: string }
+
+    AdjustStoreCreditDTO:
+      type: object
+      required: [operation, amount, reason, requestId]
+      properties:
+        operation:
+          type: string
+          enum: [ADD, REMOVE]
+        amount:
+          type: number
+          format: double
+          minimum: 0.01
+          maximum: 100000
+        reason: { type: string, minLength: 1, maxLength: 120 }
+        requestId:
+          type: string
+          format: uuid
+          description: Identifica o lançamento para não registrar duas vezes.
 
     NewsSeenDTO:
       type: object

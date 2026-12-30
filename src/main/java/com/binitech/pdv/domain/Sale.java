@@ -102,6 +102,15 @@ public class Sale {
                 .map(Payment::getAmount));
   }
 
+  public double storeCreditUsed() {
+    return payments == null
+        ? 0
+        : Money.sum(
+            payments.stream()
+                .filter(payment -> payment.getMethod() == PaymentMethod.STORE_CREDIT)
+                .map(Payment::getAmount));
+  }
+
   public double getOpenCredit() {
     if (!hasOpenCrediario() || getStatus() == SaleStatus.RETURNED) {
       return 0;
@@ -163,11 +172,36 @@ public class Sale {
         Money.sum(saleReturn.getItems().stream().map(SaleItem::netSubtotal)));
     saleReturn.setRefundCost(Money.sum(saleReturn.getItems().stream().map(SaleItem::cost)));
 
+    saleReturn.setStoreCredit(storeCreditBack(request.refundMethod(), saleReturn));
+    if (saleReturn.getStoreCredit() > 0) {
+      saleReturn.setCustomerId(
+          request.customerId() == null || request.customerId().isBlank()
+              ? customerId
+              : request.customerId());
+    }
+
     returns.add(saleReturn);
     returnedAmount = Money.sum(returns.stream().map(SaleReturn::getRefundAmount));
     returnedCost = Money.sum(returns.stream().map(SaleReturn::getRefundCost));
     status = fullyReturned() ? SaleStatus.RETURNED : SaleStatus.PARTIALLY_RETURNED;
     return saleReturn;
+  }
+
+  private double storeCreditBack(RefundMethod method, SaleReturn saleReturn) {
+    BigDecimal refund = Money.of(saleReturn.getRefundAmount());
+    if (method == RefundMethod.STORE_CREDIT) {
+      return refund.doubleValue();
+    }
+    BigDecimal used = Money.of(storeCreditUsed());
+    if (used.signum() == 0) {
+      return 0;
+    }
+    BigDecimal otherMoney =
+        Money.of(totalAmount)
+            .subtract(used)
+            .subtract(Money.of(Money.sum(returns.stream().map(SaleReturn::moneyRefunded))))
+            .max(BigDecimal.ZERO);
+    return refund.subtract(otherMoney).max(BigDecimal.ZERO).doubleValue();
   }
 
   private void validateRefundMethod(RefundMethod method) {
@@ -371,6 +405,26 @@ public class Sale {
     if (Money.compare(this.totalPaid, this.totalAmount) < 0) {
       throw new BusinessException(
           String.format("Pagamento insuficiente. Total: %.2f, Pago: %.2f", totalAmount, totalPaid));
+    }
+    validateStoreCredit();
+  }
+
+  private void validateStoreCredit() {
+    double used = storeCreditUsed();
+    if (used <= 0 || paymentConfirmed) {
+      return;
+    }
+    if (customerId == null || customerId.isBlank()) {
+      throw new BusinessException("Identifique o cliente para usar o crédito na loja.");
+    }
+    double cash =
+        Money.sum(
+            payments.stream()
+                .filter(payment -> payment.getMethod() == PaymentMethod.CASH)
+                .map(Payment::getAmount));
+    double overpaid = Money.of(totalPaid).subtract(Money.of(totalAmount)).doubleValue();
+    if (Money.compare(used, totalAmount) > 0 || Money.compare(overpaid, cash) > 0) {
+      throw new BusinessException("O crédito na loja não pode passar do valor da venda.");
     }
   }
 

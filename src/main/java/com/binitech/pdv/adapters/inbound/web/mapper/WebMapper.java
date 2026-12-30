@@ -95,7 +95,8 @@ public interface WebMapper {
         quantities,
         RefundMethod.valueOf(dto.getRefundMethod().name()),
         dto.getReason(),
-        !Boolean.FALSE.equals(dto.getRestock()));
+        !Boolean.FALSE.equals(dto.getRestock()),
+        dto.getCustomerId());
   }
 
   default Payment toDomain(PaymentDTO dto) {

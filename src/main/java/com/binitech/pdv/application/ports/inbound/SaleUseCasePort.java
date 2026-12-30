@@ -43,7 +43,12 @@ public interface SaleUseCasePort {
   Sale cancelLastSale(
       String id, SaleCancellation cancellation, String userId, String tenantId, Role role);
 
-  record SaleCancellation(RefundMethod refundMethod, String approvalId) {}
+  record SaleCancellation(RefundMethod refundMethod, String approvalId, String customerId) {
+
+    public SaleCancellation(RefundMethod refundMethod, String approvalId) {
+      this(refundMethod, approvalId, null);
+    }
+  }
 
   Sale registerReturn(
       String id, SaleReturnRequest request, String userId, String tenantId, Role role);

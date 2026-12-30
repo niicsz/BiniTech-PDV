@@ -5,5 +5,6 @@ public enum PaymentMethod {
   CREDIT_CARD,
   DEBIT_CARD,
   PIX,
-  CREDIARIO
+  CREDIARIO,
+  STORE_CREDIT
 }

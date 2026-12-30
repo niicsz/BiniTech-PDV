@@ -10,11 +10,14 @@ import com.binitech.pdv.domain.Customer;
 import com.binitech.pdv.domain.Money;
 import com.binitech.pdv.domain.PhoneNumber;
 import com.binitech.pdv.domain.Sale;
+import com.binitech.pdv.domain.StoreCredit;
+import com.binitech.pdv.domain.StoreCreditEntry;
 import com.binitech.pdv.domain.exception.BusinessException;
 import com.binitech.pdv.domain.exception.PermissionDeniedException;
 import com.binitech.pdv.domain.exception.ResourceNotFoundException;
 import com.binitech.pdv.utils.LogSanitizer;
 import com.binitech.pdv.utils.enums.PaymentMethod;
+import com.binitech.pdv.utils.enums.StoreCreditEntryType;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -45,6 +48,7 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
   private final SaleRepositoryPort sales;
   private final CashSessionRepositoryPort cashSessions;
   private final CustomerDirectory directory;
+  private final StoreCreditLedger storeCredit;
   private final Clock clock;
 
   public CustomerUseCaseImpl(
@@ -52,11 +56,13 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
       SaleRepositoryPort sales,
       CashSessionRepositoryPort cashSessions,
       CustomerDirectory directory,
+      StoreCreditLedger storeCredit,
       Clock clock) {
     this.customers = customers;
     this.sales = sales;
     this.cashSessions = cashSessions;
     this.directory = directory;
+    this.storeCredit = storeCredit;
     this.clock = clock;
   }
 
@@ -100,6 +106,12 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
       throw new BusinessException(
           "Este cliente tem fiado em aberto. Receba o valor antes de excluir o cadastro.");
     }
+    if (account.storeCredit() > 0) {
+      throw new BusinessException(
+          "Este cliente ainda tem "
+              + brl(Money.of(account.storeCredit()))
+              + " de crédito na loja. Use ou retire o crédito antes de excluir o cadastro.");
+    }
     customers.delete(id, operator.tenantId());
     if (log.isInfoEnabled()) {
       log.info(
@@ -110,9 +122,55 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
   }
 
   @Override
+  public StoreCredit storeCredit(Operator operator, String id) {
+    return storeCredit.statement(find(operator, id).id(), operator.tenantId());
+  }
+
+  @Override
+  public StoreCredit adjustStoreCredit(
+      Operator operator, String id, StoreCreditAdjustment adjustment) {
+    if (operator.role() == null || !operator.role().managesStore()) {
+      throw new PermissionDeniedException(
+          "Só o administrador da loja lança crédito para clientes.");
+    }
+    String reason = adjustment.reason() == null ? "" : adjustment.reason().trim();
+    if (reason.isEmpty()) {
+      throw new BusinessException("Informe o motivo do lançamento.");
+    }
+    if (adjustment.amount() == null || Money.of(adjustment.amount()).signum() <= 0) {
+      throw new BusinessException("Informe um valor maior que zero.");
+    }
+    String customerId = find(operator, id).id();
+    double amount = Money.round(adjustment.amount());
+    storeCredit.adjust(
+        customerId,
+        operator.tenantId(),
+        new StoreCreditEntry(
+            "ajuste:" + adjustment.requestId(),
+            adjustment.add() ? StoreCreditEntryType.GRANT : StoreCreditEntryType.REMOVAL,
+            adjustment.add() ? amount : -amount,
+            null,
+            reason,
+            clock.instant(),
+            operator.userId(),
+            operator.username()));
+    if (log.isInfoEnabled()) {
+      log.info(
+          "Crédito na loja lançado: tenantId={} cliente={} entrada={} valor={}",
+          LogSanitizer.maskId(operator.tenantId()),
+          LogSanitizer.maskId(customerId),
+          adjustment.add(),
+          amount);
+    }
+    return storeCredit.statement(customerId, operator.tenantId());
+  }
+
+  @Override
   public CreditReceipt receiveCredit(Operator operator, CreditRequest request) {
     PaymentMethod method = request.method();
-    if (method == null || method == PaymentMethod.CREDIARIO) {
+    if (method == null
+        || method == PaymentMethod.CREDIARIO
+        || method == PaymentMethod.STORE_CREDIT) {
       throw new BusinessException("Informe como o cliente pagou.");
     }
     String cashSessionId = cashSessionFor(operator);
@@ -228,7 +286,11 @@ public class CustomerUseCaseImpl implements CustomerUseCasePort {
 
   private CustomerAccount account(Customer customer) {
     List<Sale> open = sales.findOpenCreditByCustomer(customer.tenantId(), customer.id());
-    return new CustomerAccount(customer, open, Money.sum(open.stream().map(Sale::getOpenCredit)));
+    return new CustomerAccount(
+        customer,
+        open,
+        Money.sum(open.stream().map(Sale::getOpenCredit)),
+        storeCredit.statement(customer.id(), customer.tenantId()).balance());
   }
 
   private Customer find(Operator operator, String id) {

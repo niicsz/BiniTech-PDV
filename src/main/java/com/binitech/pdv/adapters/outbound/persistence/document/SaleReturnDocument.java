@@ -24,4 +24,6 @@ public class SaleReturnDocument {
   private boolean restocked;
   private boolean fiscalPending;
   private String cashSessionId;
+  private String customerId;
+  private double storeCredit;
 }

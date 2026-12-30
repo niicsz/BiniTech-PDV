@@ -136,7 +136,9 @@ public class SaleController implements SalesApi {
         saleUseCase.cancelLastSale(
             id,
             new SaleUseCasePort.SaleCancellation(
-                RefundMethod.valueOf(dto.getRefundMethod().getValue()), dto.getApprovalId()),
+                RefundMethod.valueOf(dto.getRefundMethod().getValue()),
+                dto.getApprovalId(),
+                dto.getCustomerId()),
             userProvider.getUserId(),
             userProvider.getTenantId(),
             userProvider.getUserRole());
